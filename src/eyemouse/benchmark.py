@@ -16,7 +16,6 @@ import json
 import math
 import platform
 import random
-import subprocess
 import threading
 import time
 from pathlib import Path
@@ -36,13 +35,15 @@ WIN = "Eye Mouse benchmark"
 
 
 def _machine() -> str:
+    """Laptop model from the registry (no process is started)."""
     try:
-        out = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_ComputerSystem).Model"],
-            capture_output=True, text=True, timeout=10,
-        )  # fmt: skip
-        return out.stdout.strip() or "not measured"
-    except (OSError, subprocess.SubprocessError):
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\BIOS") as key:
+            maker = str(winreg.QueryValueEx(key, "SystemManufacturer")[0])
+            model = str(winreg.QueryValueEx(key, "SystemProductName")[0])
+        return f"{maker} {model}".strip() or "not measured"
+    except (ImportError, OSError):
         return "not measured"
 
 

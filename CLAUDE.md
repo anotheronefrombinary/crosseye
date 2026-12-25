@@ -7,8 +7,12 @@ At the start of every session read `docs/brief.md`, `docs/status.md` and this fi
 ## Commands
 
 - Install: `uv sync` (Python 3.12, versions pinned in `pyproject.toml` and `uv.lock`)
-- Network check: `uv run python m0/netcheck.py`
-- M0 scripts (the user runs anything that opens the camera): `m0/camcheck.py`, `m0/gaze.py`, `m0/wink.py`, `m0/perf.py`
+- Tests: `uv run pytest` (fast) and `uv run pytest -m slow` (120 s no-network check)
+- Lint and types: `uv run ruff check src tests`, `uv run ruff format src tests`, `uv run mypy`
+- Run: `uv run eyemouse run [--aim relative|joystick|absolute]` (the user runs it; it opens the camera and moves the mouse)
+- Benchmark: `uv run eyemouse benchmark --mode head --note "..."`
+- Packaged build: `.\packaging\build.ps1`, then `build\dist\eyemouse\eyemouse.exe selfcheck`
+- M0 scripts in `m0/` are throwaway and kept only as a record
 
 ## Rules
 

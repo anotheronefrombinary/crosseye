@@ -65,7 +65,8 @@ def run_watchdog(
 def watchdog_command(timeout_s: float) -> list[str]:
     if getattr(sys, "frozen", False):
         return [sys.executable, "watchdog", "--timeout", str(timeout_s)]
-    return [sys.executable, "-m", "eyemouse", "watchdog", "--timeout", str(timeout_s)]
+    # -P keeps the current directory off the import path of the child process.
+    return [sys.executable, "-P", "-m", "eyemouse", "watchdog", "--timeout", str(timeout_s)]
 
 
 class WatchdogClient:
