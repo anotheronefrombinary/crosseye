@@ -47,8 +47,8 @@ class Abort(Exception):
 
 
 def phase_loop(tr, rec, w, h, lines, seconds, phase, trial=-1):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
+    end = time.perf_counter() + seconds
+    while time.perf_counter() < end:
         text_screen(WIN, w, h, lines)
         s = tr.read()
         if esc_pressed():
@@ -63,7 +63,7 @@ def capture(args) -> Path:
     tr = make_tracker(args.camera, args.fake)
     cam_info = tr.info()
     rec = Recorder()
-    fullscreen_window(WIN)
+    fullscreen_window(WIN, w, h)
     act = getattr(tr, "act", lambda _h: None)
     n, t = args.trials, args.time_scale
     out = OUT / ("wink_fake.npz" if args.fake else "wink.npz")

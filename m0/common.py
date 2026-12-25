@@ -78,7 +78,7 @@ def open_camera(index: int, width: int = 1280, height: int = 720, fps: int = 30)
 
 @dataclass
 class Sample:
-    t: float  # seconds, monotonic, taken when the frame was received
+    t: float  # seconds, time.perf_counter(), taken when the frame was received
     face: bool
     lm: np.ndarray  # (478, 3) float32, normalised image coordinates; zeros if no face
     bs: np.ndarray  # (52,) float32 blendshape scores
@@ -103,7 +103,7 @@ class Tracker:
             output_facial_transformation_matrixes=True,
         )
         self.lm = vision.FaceLandmarker.create_from_options(opts)
-        self.t0 = time.monotonic()
+        self.t0 = time.perf_counter()
         self._last_ms = -1
 
     def info(self) -> dict:
@@ -121,7 +121,7 @@ class Tracker:
         b = time.perf_counter()
         if not ok:
             return None
-        t = time.monotonic()
+        t = time.perf_counter()
         ts_ms = max(int((t - self.t0) * 1000), self._last_ms + 1)
         self._last_ms = ts_ms
         rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
@@ -167,6 +167,7 @@ class FakeTracker:
         self.gaze = (0.5, 0.5)
         self.hint = ""
         self.hint_t = 0.0
+        self.pose_shift = 0.0  # 1.0 = head moved 2 cm and 3 degrees
 
     def info(self) -> dict:
         return {"width": 0, "height": 0, "reported_fps": 1 / self.dt, "backend": "FAKE"}
@@ -175,7 +176,7 @@ class FakeTracker:
         self.gaze = (nx, ny)
 
     def act(self, hint: str) -> None:
-        self.hint, self.hint_t = hint, time.monotonic()
+        self.hint, self.hint_t = hint, time.perf_counter()
 
     def read(self) -> Sample:
         time.sleep(self.dt)
@@ -185,7 +186,7 @@ class FakeTracker:
         lm[R_IRIS, :2] = (0.43 + 0.02 * (gx - 0.5), 0.4 + 0.01 * (gy - 0.5)) + n[0]
         lm[L_IRIS, :2] = (0.57 + 0.02 * (gx - 0.5), 0.4 + 0.01 * (gy - 0.5)) + n[1]
         bs = np.zeros(52, np.float32)
-        age = time.monotonic() - self.hint_t
+        age = time.perf_counter() - self.hint_t
         if 0.3 < age < 0.7:
             if self.hint in ("blink", "left"):
                 bs[BS_BLINK_L] = 0.8
@@ -197,9 +198,12 @@ class FakeTracker:
                 bs[BS_BLINK_L] = 0.3
         if self.hint == "hold_left":
             bs[BS_BLINK_L], bs[BS_BLINK_R] = 0.8, 0.2
+        j = self.rng.normal(0, 0.05, 4)
+        yaw = math.radians(3.0 * self.pose_shift + j[0])
         mat = np.eye(4, dtype=np.float32)
-        mat[2, 3] = -50
-        return Sample(time.monotonic(), True, lm, bs, mat, self.dt * 1000, 5.0, 120.0)
+        mat[0, 0], mat[0, 2], mat[2, 0], mat[2, 2] = math.cos(yaw), math.sin(yaw), -math.sin(yaw), math.cos(yaw)
+        mat[:3, 3] = (2.0 * self.pose_shift + j[1], j[2], -50 + 2.0 * self.pose_shift + j[3])
+        return Sample(time.perf_counter(), True, lm, bs, mat, self.dt * 1000, 5.0, 120.0)
 
     def close(self) -> None:
         pass
@@ -286,10 +290,15 @@ def text_screen(win: str, w: int, h: int, lines: list[str], scale: float = 1.2) 
     cv2.imshow(win, img)
 
 
-def fullscreen_window(name: str) -> None:
+def fullscreen_window(name: str, w: int, h: int) -> tuple[int, int, int, int]:
+    """Open a fullscreen window on the primary display and return its real rectangle."""
     cv2.namedWindow(name, cv2.WINDOW_NORMAL)
     cv2.moveWindow(name, 0, 0)
     cv2.setWindowProperty(name, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
+    cv2.imshow(name, np.zeros((h, w, 3), np.uint8))
+    for _ in range(10):
+        cv2.waitKey(30)
+    return tuple(int(v) for v in cv2.getWindowImageRect(name))
 
 
 def esc_pressed(wait_ms: int = 1) -> bool:

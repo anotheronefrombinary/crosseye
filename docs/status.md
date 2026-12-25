@@ -24,7 +24,9 @@ Updated 2026-12-25.
 
 ## Verified without a camera
 
-- All four camera scripts start and finish with synthetic input (`--fake`); their numbers from that mode mean nothing.
+- `m0/gaze.py` and `m0/wink.py` run start to finish with synthetic input (`--fake`); their numbers from that mode mean nothing.
+- `m0/camcheck.py` and `m0/perf.py` have never been executed beyond `--help`.
+- No tests, linter or type checker exist yet; M0 is throwaway code.
 - Feature extraction runs on a sample photo with mediapipe 0.10.21.
 - Not verified: anything involving the real camera, and whether the fullscreen window covers the internal panel correctly.
 

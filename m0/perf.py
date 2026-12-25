@@ -28,8 +28,8 @@ def main() -> int:
     for _ in range(15):  # warm-up frames, not measured
         tr.read()
     ts, read_ms, proc_ms, own_ms, bright, faces = [], [], [], [], [], []
-    start = time.monotonic()
-    while time.monotonic() - start < args.seconds:
+    start = time.perf_counter()
+    while time.perf_counter() - start < args.seconds:
         s = tr.read()
         if s is None:
             continue

@@ -21,6 +21,9 @@ Newest last. Numbers are measured on this machine unless a source is given.
 - Gaze error = distance in cm between the target and the mean prediction over a 300 ms fixation window. Raw per-frame error is reported too.
 - Primary gaze model for the stop rule: ridge regression on eye and head features (10 features). "Eyes only" is reported for information.
 - Stop rule: p90 above 6 cm in round A, B or C.
+- Features are scaled by their calibration spread, with a floor of 5 degrees for head rotation and 3 cm for head position. Reason: the head is still during calibration, so its spread is tiny and a later small movement would be scaled up enormously. Found with synthetic input before any camera data.
+- Timestamps use `time.perf_counter()`; on this machine `time.monotonic()` has 15.6 ms resolution, too coarse for frame intervals.
+- A gaze run is invalid if the test window is not exactly the panel's physical pixel rectangle.
 - 9 calibration points, 12 validation points per round at random positions, never used for fitting.
 - Samples dropped: no face, either blink score at or above 0.4, eye features more than 3 robust deviations from the point's median.
 - Wink rule: a wink's own-side left/right difference, held 150 ms, must exceed the largest difference in every blink, every 2.5 s rest segment and the wrong side of every wink. Two predefined signals (blendshape difference, eyelid opening from landmarks); pass if at least one separates with zero errors.

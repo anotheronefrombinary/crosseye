@@ -22,4 +22,3 @@ At the start of every session read `docs/brief.md`, `docs/status.md` and this fi
 - Small commits. No push, public repository, package or release without asking.
 - Minor decisions go in `docs/decisions.md`; ask the user only when the answer changes what users experience.
 - Stop at the end of each milestone and wait for the user.
-- Atlas (the user's global workflow) could not start here: its precondition check fails on this Windows shell. Work directly unless that is fixed.

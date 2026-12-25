@@ -52,9 +52,9 @@ class Abort(Exception):
 
 
 def show_text(tr, w, h, lines, seconds, countdown=True):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        left = end - time.monotonic()
+    end = time.perf_counter() + seconds
+    while time.perf_counter() < end:
+        left = end - time.perf_counter()
         extra = [f"{int(left // 60)}:{int(left % 60):02d}"] if countdown else []
         text_screen(WIN, w, h, lines + extra)
         tr.read()  # keep the camera buffer fresh
@@ -64,11 +64,13 @@ def show_text(tr, w, h, lines, seconds, countdown=True):
 
 def run_points(tr, rec, w, h, phase, points):
     for k, (px, py) in enumerate(points):
+        if hasattr(tr, "pose_shift"):
+            tr.pose_shift = 1.0 if phase == "valB" else 0.0
         if hasattr(tr, "look_at"):
             tr.look_at(px / w, py / h)
-        start = time.monotonic()
+        start = time.perf_counter()
         while True:
-            el = time.monotonic() - start
+            el = time.perf_counter() - start
             if el > SETTLE_S + RECORD_S:
                 break
             img = np.zeros((h, w, 3), np.uint8)
@@ -91,7 +93,9 @@ def capture(args) -> Path:
     tr = make_tracker(args.camera, args.fake)
     cam_info = tr.info()
     rec = Recorder()
-    fullscreen_window(WIN)
+    rect = fullscreen_window(WIN, w, h)
+    if rect != (0, 0, w, h):
+        print(f"WARNING: window is {rect}, expected (0, 0, {w}, {h}). Dot positions may be wrong.")
     rng = np.random.default_rng(args.seed)
     grid = [(w * fx, h * fy) for fy in (0.1, 0.5, 0.9) for fx in (0.1, 0.5, 0.9)]
     rng.shuffle(grid)
@@ -127,13 +131,18 @@ def capture(args) -> Path:
         tr.close()
         cv2.destroyAllWindows()
         rec.save(out, screen_w_px=w, screen_h_px=h, width_cm=args.width_cm, height_cm=args.height_cm,
-                 camera=cam_info, fake=args.fake)
+                 camera=cam_info, fake=args.fake, window_rect=list(rect))
     return out
 
 
-def fit_ridge(x, y, lam):
-    mu, sd = x.mean(0), x.std(0)
-    sd = np.where(sd < 1e-9, 1.0, sd)
+# Smallest spread used when scaling each feature. Head features barely vary during
+# calibration (the head is still), so without a floor a later 2 cm shift would count
+# as many standard deviations. Floors: 5 degrees for rotation, 3 cm for position.
+SD_FLOOR = np.array([1e-6] * 4 + [5.0] * 3 + [3.0] * 3)
+
+
+def fit_ridge(x, y, lam, floor):
+    mu, sd = x.mean(0), np.maximum(x.std(0), floor)
     z = np.hstack([(x - mu) / sd, np.ones((len(x), 1))])
     reg = lam * np.eye(z.shape[1])
     reg[-1, -1] = 0
@@ -177,6 +186,8 @@ def analyse(path: Path) -> dict:
         "screen_px": [w, h],
         "screen_cm": [meta["width_cm"], meta["height_cm"]],
         "camera": meta.get("camera"),
+        "window_rect": meta.get("window_rect"),
+        "window_ok": meta.get("window_rect") == [0, 0, w, h],
         "samples_total": int(len(t)),
         "samples_dropped": dropped,
         "calibration_points_with_data": int(len(np.unique(trial[cal]))),
@@ -197,13 +208,13 @@ def analyse(path: Path) -> dict:
             errs = []
             for k in np.unique(trial[cal]):
                 tr_ = trial[cal] != k
-                m = fit_ridge(x[tr_], y[tr_], lam)
+                m = fit_ridge(x[tr_], y[tr_], lam, SD_FLOOR[cols])
                 p = predict(m, x[~tr_])
                 errs.append(np.hypot((p[:, 0] - y[~tr_][:, 0]) * cmx, (p[:, 1] - y[~tr_][:, 1]) * cmy).mean())
             score = float(np.mean(errs))
             if best is None or score < best[0]:
                 best = (score, lam)
-        model = fit_ridge(x, y, best[1])
+        model = fit_ridge(x, y, best[1], SD_FLOOR[cols])
         v: dict = {"ridge_lambda": best[1], "calibration_leave_one_point_out_cm": round(best[0], 2), "rounds": {}}
         for ph in ("valA", "valB", "valC"):
             sel = keep & (phase == ph)
@@ -254,6 +265,8 @@ def analyse(path: Path) -> dict:
         report["verdict"] = "INCOMPLETE: at least one round was not measured"
     else:
         report["verdict"] = "PASS" if all(v <= 6.0 for v in p90s.values()) else "STOP AND DISCUSS"
+    if not report["window_ok"]:
+        report["verdict"] = "INVALID: the test window did not cover the screen exactly; " + report["verdict"]
     return report
 
 
