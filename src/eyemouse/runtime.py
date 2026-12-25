@@ -233,6 +233,10 @@ class Runtime:
                 "right": cc.right,
                 "channels": {k: dataclasses.asdict(v) for k, v in cc.channels.items()},
             },
+            "keep_aligned": self.cfg.aim.keep_aligned,
+            "cursor_held_for_a_closing_eye_n": self.controller.holds
+            if self.cfg.aim.eye_hold_on > 0
+            else "off",
             "gestures_ignored_head_turned_away_or_face_just_found": self.controller.gestures_ignored,
             "gestures_count_within_deg_of": {
                 "yaw": [cc.rest_yaw_deg, cc.pose_yaw_deg],

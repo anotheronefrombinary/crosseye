@@ -78,6 +78,27 @@ class AimConfig:
     # per unit of eyebrow score in three recordings). `eyemouse calibrate` measures it; the
     # controller takes it out before aiming. 0 = no correction.
     pitch_per_brow_deg: float = 0.0
+    # A closing eye shifts the tracked head angle (measured: 0.2 to 1.7 degrees, sign not
+    # constant, so it cannot be subtracted). The cursor is held from the moment a blink score
+    # has risen by `eye_hold_on` within `eye_rise_s` until it is back within `eye_hold_off` of
+    # where it started, at most `eye_hold_max_s`. The head movement made meanwhile is applied
+    # when the hold ends. 0 for `eye_hold_on` switches it off.
+    eye_hold_on: float = 0.15
+    eye_hold_off: float = 0.08
+    eye_rise_s: float = 0.2
+    # Only while the head moves slower than this. Most blinks come during a head turn, where
+    # a hold would be a freeze followed by a jump (measured: 26 of 39 holds over 100 px).
+    eye_hold_below_deg_s: float = 10.0
+    # A hold ends when the head angle has changed by more than this since the eye was open: a
+    # closing eye explains up to 1.7 degrees, more is the head moving.
+    eye_hold_max_move_deg: float = 2.0
+    eye_hold_max_s: float = 0.6
+    # Trial, "prism" mode only. Off: head movement past a screen edge, or made while the face
+    # was not tracked, is dropped, so head and cursor end up related differently (pushing
+    # against an edge re-aligns them by hand). On: it is remembered, so the same head angle
+    # always means the same place on the screen, to within the prism lag. Pausing, recentring
+    # and the physical mouse still start a new relation.
+    keep_aligned: bool = False
     absolute_px_per_deg: float = 64.0  # "absolute" mode: 30 degrees of yaw spans 1920 px
     invert_x: bool = False
     invert_y: bool = False

@@ -287,3 +287,134 @@ def test_raised_eyebrows_do_not_move_the_cursor_once_the_tilt_is_calibrated():
 
     assert moved(0.0) > 100  # uncorrected: the cursor follows the eyebrows
     assert moved(-4.0) <= 2
+
+
+# ---- a closing eye, and keeping head and cursor aligned ------------------------------------
+
+
+def _frames(c, t, n, yaw, pitch, blink, dt=1 / FPS):
+    """Feed n frames; yaw, pitch and blink are functions of the frame number."""
+    for i in range(n):
+        c.step(t, FaceSample(t, True, yaw(i), pitch(i), 0.0, blink(i), blink(i)), True)
+        t += dt
+    return t
+
+
+def _blink_with_tilt(eye_hold: bool) -> tuple[int, int]:
+    """Head still. A blink tilts the tracked pitch 0.9 degrees in one frame; it creeps back in 0.4 s."""
+    aim_cfg = AimConfig(mode="prism") if eye_hold else AimConfig(mode="prism", eye_hold_on=0.0)
+    cfg = Config(aim=aim_cfg)
+    ad = FakeAdapter()
+    c = Controller(cfg, make_aim(cfg.aim), ad)
+    t = activate(c)
+    t = _frames(c, t, 30, lambda i: 0.0, lambda i: 0.0, lambda i: 0.2)
+    start = ad.pos
+    t = _frames(c, t, 3, lambda i: 0.0, lambda i: 0.9, lambda i: 0.7)  # eyes shut, angle jumps
+    t = _frames(
+        c, t, 12, lambda i: 0.0, lambda i: 0.9 * (1 - (i + 1) / 12), lambda i: 0.7 - 0.5 * (i + 1) / 12
+    )
+    _frames(c, t, 30, lambda i: 0.0, lambda i: 0.0, lambda i: 0.2)
+    return ad.pos[0] - start[0], ad.pos[1] - start[1]
+
+
+def test_a_blink_does_not_leave_the_cursor_somewhere_else():
+    # Measured on the user's recording: the angle jumps as the eye shuts and creeps back, and the
+    # jump was followed at full speed but the way back at a quarter.
+    assert abs(_blink_with_tilt(eye_hold=True)[1]) <= 3
+    assert abs(_blink_with_tilt(eye_hold=False)[1]) >= 15  # what it did before
+
+
+def test_a_blink_during_a_head_turn_does_not_freeze_the_cursor():
+    cfg = Config(aim=AimConfig(mode="prism"))
+    ad = FakeAdapter()
+    c = Controller(cfg, make_aim(cfg.aim), ad)
+    t = activate(c)
+    t = _frames(c, t, 30, lambda i: 0.0, lambda i: 0.0, lambda i: 0.2)
+    c.holds = 0
+    xs = []
+    for n in range(45):  # 20 degrees a second, a blink in the middle
+        b = 0.7 if 20 <= n < 26 else 0.2
+        t = _frames(c, t, 1, lambda _, n=n: -20 * n / FPS, lambda _: 0.0, lambda _, b=b: b)
+        xs.append(ad.pos[0])
+    assert c.holds == 0
+    assert all(b > a for a, b in zip(xs[5:], xs[6:], strict=False))  # it never stood still
+
+
+def test_a_hold_ends_when_the_head_moves_more_than_a_closing_eye_can_explain():
+    cfg = Config(aim=AimConfig(mode="prism"))
+    ad = FakeAdapter()
+    c = Controller(cfg, make_aim(cfg.aim), ad)
+    t = activate(c)
+    t = _frames(c, t, 30, lambda i: 0.0, lambda i: 0.0, lambda i: 0.2)
+    x0, c.holds = ad.pos[0], 0
+    # The eye shuts while the head is still, then the head turns 6 degrees with the eye still shut.
+    t = _frames(c, t, 2, lambda i: 0.0, lambda i: 0.0, lambda i: 0.7)
+    assert c.holds == 1 and ad.pos[0] == x0
+    _frames(c, t, 9, lambda i: -(i + 1) * 6 / 9, lambda i: 0.0, lambda i: 0.7)
+    assert ad.pos[0] >= x0 + (6 - 4) * 64 - 2  # released after about 2 degrees; within the prism lag
+
+
+def test_eyes_closed_for_a_while_keeps_the_head_movement_made_meanwhile():
+    # Before, the movement made while the cursor was frozen was thrown away, so head and cursor
+    # ended up related differently every time the lids dropped during a turn.
+    cfg = Config(aim=AimConfig(mode="prism"))
+    ad = FakeAdapter()
+    c = Controller(cfg, make_aim(cfg.aim), ad)
+    t = activate(c)
+    t = _frames(c, t, 30, lambda i: 0.0, lambda i: 0.0, lambda i: 0.2)
+    x0 = ad.pos[0]
+    t = _frames(c, t, 24, lambda i: -(i + 1) * 8 / 24, lambda i: 0.0, lambda i: 0.8)  # 0.8 s shut, 8 deg
+    assert ad.pos[0] - x0 < 3 * 64  # frozen once the eyes had been shut for a moment
+    _frames(c, t, 30, lambda i: -8.0, lambda i: 0.0, lambda i: 0.2)
+    lag = cfg.aim.prism.max_offset_deg * cfg.aim.prism.px_per_deg
+    assert 8 * 64 - lag - 2 <= ad.pos[0] - x0 <= 8 * 64 + 2
+
+
+def _edge_and_back(keep: bool) -> int:
+    cfg = Config(aim=AimConfig(mode="prism", keep_aligned=keep))
+    ad = FakeAdapter()
+    ad._displays = [Rect(0, 0, 1920, 1200)]
+    c = Controller(cfg, make_aim(cfg.aim), ad)
+    t = activate(c)
+    t = feed(c, t, 1.5, yaw=lambda s: -20 * s)  # 30 degrees right: 960 px to the edge, 960 beyond
+    assert ad.pos[0] == 1919
+    t = feed(c, t, 0.5, yaw=lambda s: -30 + 20 * s)  # 10 degrees back
+    return ad.pos[0]
+
+
+def test_screen_edge_clutches_by_default_and_keeps_the_relation_when_asked():
+    assert _edge_and_back(keep=False) < 1919 - 6 * 64  # default: the cursor leaves the edge at once
+    assert _edge_and_back(keep=True) == 1919  # trial: still beyond the edge, 5 degrees to go
+
+
+def _face_lost_while_turning(keep: bool) -> int:
+    cfg = Config(aim=AimConfig(mode="prism", keep_aligned=keep))
+    ad = FakeAdapter()
+    c = Controller(cfg, make_aim(cfg.aim), ad)
+    t = activate(c)
+    t = feed(c, t, 1.0)
+    x0 = ad.pos[0]
+    t = feed(c, t, 1.0, face=False)  # face not found for a second; the head turns 5 degrees meanwhile
+    assert c.state is State.FACE_LOST
+    feed(c, t, 1.5, yaw=lambda s: -5.0)
+    assert c.state is State.ACTIVE
+    return ad.pos[0] - x0
+
+
+def test_head_movement_made_while_the_face_was_lost():
+    assert _face_lost_while_turning(keep=False) == 0  # default: start again where the cursor stands
+    assert _face_lost_while_turning(keep=True) >= 5 * 64 - 4 * 64 - 2  # trial: follow, within the lag
+
+
+def test_pause_and_physical_mouse_still_start_a_new_relation_when_keeping_aligned():
+    cfg = Config(aim=AimConfig(mode="prism", keep_aligned=True))
+    ad = FakeAdapter()
+    c = Controller(cfg, make_aim(cfg.aim), ad)
+    t = activate(c)
+    t = feed(c, t, 1.0)
+    c.request_toggle()
+    t = feed(c, t, 0.5)
+    c.request_toggle()
+    x0 = ad.pos[0]
+    feed(c, t, 1.0, yaw=lambda s: -10.0)  # the head is somewhere else when control comes back
+    assert ad.pos[0] == x0

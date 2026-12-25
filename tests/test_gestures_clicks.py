@@ -195,3 +195,39 @@ def test_right_click_machine_never_drags():
     m = ClickMachine(0.8, 0.5, allow_drag=False)
     out = run_machine(m, {1.0: "down", 3.0: "up"}, 4.0)
     assert [a for a, _, _ in out] == [Act.CLICK]
+
+
+def test_eye_closing_is_a_quick_rise_and_not_a_raised_level():
+    from eyemouse.core.gestures import EyeClosing
+
+    def s(t, v):
+        return FaceSample(t, True, blink_left=v, blink_right=0.1)
+
+    e = EyeClosing(on=0.15, off=0.08, rise_s=0.2, max_s=0.6)
+    t = 0.0
+    for _ in range(30):  # lids slowly lowered (looking down): 0.1 to 0.6 over two seconds
+        t += 1 / 30
+        assert not e.update(t, s(t, 0.1 + 0.25 * t))
+    level = 0.1 + 0.25 * t
+    t += 1 / 30
+    assert e.update(t, s(t, level + 0.3))  # a blink on top of it
+    t += 1 / 30
+    assert e.update(t, s(t, level + 0.1))  # reopening, not there yet
+    t += 1 / 30
+    assert not e.update(t, s(t, level))  # open again
+    # an eye that stays shut is somebody else's business after `max_s`
+    t += 1.0
+    e.update(t, s(t, level))
+    t += 1 / 30
+    assert e.update(t, s(t, 0.9))
+    for _ in range(25):
+        t += 1 / 30
+        e.update(t, s(t, 0.9))
+    assert not e.closing
+    # ... and not when it may not start (the head is moving), or when switched off
+    e.reset()
+    e.update(10.0, s(10.0, 0.1))
+    assert not e.update(10.03, s(10.03, 0.8), may_start=False)
+    off = EyeClosing(on=0.0, off=0.08, rise_s=0.2, max_s=0.6)
+    off.update(0.0, s(0.0, 0.1))
+    assert not off.update(0.03, s(0.03, 0.9))

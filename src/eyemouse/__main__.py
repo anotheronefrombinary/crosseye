@@ -23,6 +23,8 @@ def _config(args: argparse.Namespace) -> Config:
         invert_x=args.invert_x,
         invert_y=args.invert_y,
         relative=RELATIVE_PROFILES[args.profile],
+        keep_aligned=args.keep_aligned,
+        eye_hold_on=0.0 if args.no_eye_hold else cfg.aim.eye_hold_on,
     )
     cam = dataclasses.replace(cfg.camera, index=args.camera)
     cfg = dataclasses.replace(cfg, aim=aim, camera=cam, sounds=not args.quiet)
@@ -153,6 +155,15 @@ def main() -> int:
             choices=sorted(RELATIVE_PROFILES),
             default="balanced",
             help="how quickly the relative mode speeds up with head speed",
+        )
+        p.add_argument(
+            "--keep-aligned",
+            action="store_true",
+            help="prism only, trial: the same head angle always means the same place on the "
+            "screen, also after a screen edge or a moment without the face",
+        )
+        p.add_argument(
+            "--no-eye-hold", action="store_true", help="do not hold the cursor while an eye closes"
         )
         p.add_argument("--left-click", choices=CLICK_SOURCES, help="what makes a left click")
         p.add_argument("--right-click", choices=CLICK_SOURCES, help="what makes a right click")

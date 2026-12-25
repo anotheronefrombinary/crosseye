@@ -24,6 +24,13 @@ class HeadAim(Protocol):
     def update(self, t: float, yaw: float, pitch: float) -> tuple[float, float]:
         """Return the cursor movement (dx, dy) in pixels for this sample."""
 
+    def hold(self, t: float, yaw: float, pitch: float) -> None:
+        """Take the sample but do not move. Where the head went meanwhile counts on the next update."""
+
+    @property
+    def speed(self) -> float:
+        """Head speed at the last sample, in degrees per second (filtered)."""
+
 
 class _Base:
     def __init__(self, cfg: AimConfig) -> None:
@@ -48,7 +55,7 @@ class _Base:
         )
         gap = self._t is not None and (t - self._t > cfg.max_gap_s or t <= self._t)
         if self._t is None or glitch or gap:
-            self.reset()
+            _Base.reset(self)  # the filters only; what else is forgotten is up to _on_restart
             self._on_restart()
             self._t, self._raw = t, (yaw, pitch)
             self._fy(t, yaw)
@@ -60,6 +67,14 @@ class _Base:
 
     def _on_restart(self) -> None:
         pass
+
+    @property
+    def speed(self) -> float:
+        return math.hypot(self._fy.speed, self._fp.speed)
+
+    def hold(self, t: float, yaw: float, pitch: float) -> None:
+        # The filters keep running; the anchor (where the cursor stands, in head angle) stays.
+        self._filtered(t, yaw, pitch)
 
     def _signs(self) -> tuple[float, float]:
         return (1.0 if self.cfg.invert_x else -1.0), (-1.0 if self.cfg.invert_y else 1.0)
@@ -161,10 +176,15 @@ class PrismAim(_Base):
         self._offset = (0.0, 0.0)
 
     def _on_restart(self) -> None:
-        self._anchor = None
+        # After a gap in the samples the cursor normally starts again from where it stands.
+        # With keep_aligned the anchor stays, so the head movement made during the gap counts.
+        if not self.cfg.keep_aligned:
+            self._anchor = None
+            self._offset = (0.0, 0.0)
 
     def reset(self) -> None:
         super().reset()
+        self._anchor = None
         self._offset = (0.0, 0.0)
 
     @property

@@ -158,6 +158,8 @@ def cmd_benchmark(args: argparse.Namespace, cfg: Config) -> int:
         "mode": "head and click" if by_click else "head only",
         "aim": cfg.aim.mode,
         "aim_settings": dataclasses.asdict(getattr(cfg.aim, cfg.aim.mode, cfg.aim.relative)),
+        "keep_aligned": cfg.aim.keep_aligned,
+        "cursor_held_while_an_eye_closes": cfg.aim.eye_hold_on > 0,
         "eyebrow_pitch_correction_deg_per_unit": cfg.aim.pitch_per_brow_deg,
         "selection": f"left click by: {cfg.click.left}" if by_click else f"dwell {DWELL_S} s (clicks off)",
         "wrong_clicks_n": wrong_clicks if by_click else "not measured (clicks are off)",

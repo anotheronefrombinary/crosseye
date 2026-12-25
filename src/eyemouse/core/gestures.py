@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections import deque
 
 from eyemouse.config import ChannelConfig, ClickConfig
 from eyemouse.core.types import FaceSample
@@ -141,3 +142,42 @@ class Dwell:
             self._fired = True
             return True
         return False
+
+
+class EyeClosing:
+    """True from the moment an eye starts to close until it is open again.
+
+    A closing eye is a blink score that rises quickly. A fixed level would not do: lowered
+    lids (looking down at the screen) and a turned head keep a score raised for as long as
+    they last. So the rise is measured against the lowest score of the last moment, and the
+    eye counts as open again when the score is back near where it started, or after `max_s`
+    (longer closures are the business of the wink switches and the eyes-closed pause).
+    """
+
+    def __init__(self, on: float, off: float, rise_s: float, max_s: float) -> None:
+        self.on, self.off, self.rise_s, self.max_s = on, off, rise_s, max_s
+        self._past: deque[tuple[float, float, float]] = deque()
+        self._since = 0.0
+        self._level = (0.0, 0.0)
+        self.closing = False
+
+    def reset(self) -> None:
+        self._past.clear()
+        self.closing = False
+
+    def update(self, t: float, s: FaceSample, may_start: bool = True) -> bool:
+        if self.on <= 0.0:
+            return False
+        if self.closing:
+            rise = max(s.blink_left - self._level[0], s.blink_right - self._level[1])
+            if rise < self.off or t - self._since > self.max_s:
+                self.reset()  # a new hold needs a new rise
+            return self.closing
+        while self._past and t - self._past[0][0] > self.rise_s:
+            self._past.popleft()
+        if self._past:
+            level = (min(p[1] for p in self._past), min(p[2] for p in self._past))
+            if may_start and max(s.blink_left - level[0], s.blink_right - level[1]) >= self.on:
+                self.closing, self._since, self._level = True, t, level
+        self._past.append((t, s.blink_left, s.blink_right))
+        return self.closing

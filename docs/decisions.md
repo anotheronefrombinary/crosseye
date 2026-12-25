@@ -234,3 +234,45 @@ Clicks: the user chose the held wink (hold about half a second to click). This d
 Gaze: still M3 behind its gate (two of three M0 rounds failed). Until then the head must cover the whole screen alone.
 
 Check of the eyebrow correction on ordinary aiming (the benchmark frame log of 2026-12-26): the eyebrow score stayed at or below 0.13 (99th percentile 0.057) while aiming; replaying prism with and without the correction changes cursor y by 4 px rms, 26 px at most. It does not work against upward aiming in that session. `benchmark --seed N` gives two settings the same targets; reports now carry the aim settings. Twenty targets cannot rank close results (two earlier runs of one mode differed by about 1 s median); the user's feel decides.
+
+## 2026-12-26: first live trial of prism: blinks move the cursor, head and cursor lose each other
+
+User, after two benchmarks and a short free run: aiming "got better"; a blink moves the cursor a little, which is the moment of a click; head and cursor do not stay aligned and are re-aligned by hand ("it doesn't calibrate itself"); works across both screens. The user did not say which of prism and even felt better.
+
+Benchmarks (seed 7, dwell 0.6 s, stopped early by the user; prism ran first, so the order favours even): prism 38 targets, 4.05 s median to select, 2.17 s to first entry; relative even 32 targets, 4.21 s and 2.32 s. Both about 2 entries per target. The difference ranks nothing. The earlier relative balanced run was 5.58 s and 4.03 s with other targets. The free prism run had about 75 s of active use when the user wrote, not five minutes.
+
+Blink, cause found in the frame log (run session, 85.7 s, head otherwise still): the tracked pitch jumps 0.86 degrees in one frame as the eyes shut and creeps back over 0.3 s. Prism follows the jump at nearly full gain and the way back at the slow gain, so the cursor went 31 px down and came 5 px back. Any speed-dependent gain does this. The eyebrow score moves 0.01 to 0.03 in a blink, so the eyebrow correction is not involved. In the calibration recordings the pitch change at a blink is -0.1 to -0.9 degrees in one and -0.1 to -0.5 in the other, and positive in the run session; a wink held shut moved yaw up to 1.85 and pitch up to 1.67 degrees. The sign is not constant.
+
+- Rejected: subtracting a measured share of the blink score from pitch (as for the eyebrows). The sign differs between recordings.
+- Rejected: holding the cursor whenever a blink score is above its 2 s median. A turned head and lowered lids raise the scores for long, and it held the cursor through whole head turns (1 s freeze, then a jump of up to 3646 px in replay).
+- Rejected: a hold for every quick rise. Most blinks come with a head turn: 26 of 39 holds in the prism benchmark ended in a catch-up of more than 100 px.
+- Built: the cursor is held when a blink score rises 0.15 within 0.2 s while the head moves slower than 10 deg/s; it ends when the score is back within 0.08 of where it started, after 0.6 s, or when the head angle has changed more than 2 degrees (a closing eye explains up to 1.7). The head movement made during the hold is applied at its end. `--no-eye-hold` switches it off.
+
+Blinks with the head in the same place 0.8 s later (within 0.3 degrees), cursor left over, prism, replayed through the real Controller:
+
+| recording | blinks | before: median / p90 / max px | after: median / p90 / max px |
+|---|---|---|---|
+| calibration 2026-12-26 00:00 | 18 | 5 / 12 / 21 | 4 / 6 / 8 |
+| calibration 2026-12-25 23:19 | 5 | 12 / 19 / 21 | 2 / 3 / 3 |
+
+The run session has no blink that passes that filter (the head was moving). Holds in the three live recordings after the change: 18 to 25 each, 2 to 5% of frames, median 0.07 to 0.10 s; catch-up at the end 79 to 120 px median, 306 px at most (the head had started to move).
+
+Head and cursor losing each other, causes found in the code and the frame logs:
+
+1. `aim.reset()` on the eyes-closed freeze and after every gesture forgot the head movement made meanwhile (and prism's lag). The freeze starts when both blink scores have been at or above 0.5 for 0.25 s, which also happens with lowered lids: 4 freezes in the prism benchmark lost 23.9 degrees of yaw.
+2. The freeze outlived the eyes by up to 0.15 s (it tested the timer, which tolerates short gaps, not the eyes).
+3. Screen edges drop the movement beyond them (deliberate, the hand re-alignment the user described): 23 episodes in the prism benchmark, up to 38 degrees.
+4. A gap in tracking or the head beyond 40 degrees of yaw (the second screen) restarts aiming where the cursor stands.
+5. Pause, recentre and the physical mouse (deliberate).
+
+Built: 1 and 2 fixed for all modes (the cursor is held and the movement counts afterwards; pinned by tests). For 3 and 4 a trial flag `--keep-aligned` (prism only): movement beyond an edge and during a tracking gap is remembered, so the same head angle means the same place on the screen, within prism's 4 degree lag. Not the default: it removes the edge re-alignment the user has been using, and a changed sitting position then needs Ctrl+Alt+C or a pause and resume.
+
+Head-to-cursor relation in prism, spread of the middle 90% of the time, replayed on a screen without edges (open-loop: the head movement was recorded under the old behaviour):
+
+| recording | before, x / y deg | after, x / y | after with `--keep-aligned`, x / y |
+|---|---|---|---|
+| prism benchmark | 21.1 / 51.1 | 20.9 / 47.5 | 3.6 / 3.3 |
+| even benchmark | 7.7 / 9.5 | 3.2 / 4.3 | 3.2 / 4.3 |
+| free run (contains pauses and touchpad use, which start a new relation) | 42.0 / 14.8 | 44.0 / 15.7 | 20.5 / 15.7 |
+
+Not measured: any of this live. Whether the benchmark's target exits come from blinks (the log has no target positions). A blink score that stays high with the head tilted back (44% of frames with pitch below 0 in the free run had both scores at or above 0.5) still freezes the cursor and can trigger the eyes-closed pause; cause known, not fixed.

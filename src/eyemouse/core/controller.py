@@ -21,7 +21,7 @@ from collections.abc import Callable
 
 from eyemouse.config import Config
 from eyemouse.core.clicks import Act, Action, ClickMachine
-from eyemouse.core.gestures import Dwell, Switch, Trust, signal
+from eyemouse.core.gestures import Dwell, EyeClosing, Switch, Trust, signal
 from eyemouse.core.head_aim import HeadAim
 from eyemouse.core.types import Button, FaceSample, State
 from eyemouse.platform.base import OSAdapter, clamp_to_displays
@@ -72,6 +72,10 @@ class Controller:
             b: Dwell(cc.dwell_s, cc.dwell_radius_px) for b, src in self._sources.items() if src == "dwell"
         }
         self._trust = Trust(cc)
+        ac = cfg.aim
+        self._eye_closing = EyeClosing(ac.eye_hold_on, ac.eye_hold_off, ac.eye_rise_s, ac.eye_hold_max_s)
+        self._open_pose = (0.0, 0.0)  # head angle at the last frame with the eyes open
+        self.holds = 0  # times the cursor was held for a closing eye (for the opt-in numeric log)
         self.gesture_trusted = False  # for the opt-in numeric log
         self.gestures_ignored = 0  # gestures that came while the face scores could not be believed
         self._ignoring: set[Button] = set()
@@ -132,7 +136,10 @@ class Controller:
             self.release_all()
             self._reset_clicks()
         else:
-            self._restart_aim()
+            if old is State.FACE_LOST and self.cfg.aim.keep_aligned:
+                self._expected = self._prev_expected = None  # the aim keeps its relation
+            else:
+                self._restart_aim()
             self._last_face_t = t
         if self._on_state:
             self._on_state(old, new)
@@ -281,36 +288,61 @@ class Controller:
         if not face or sample is None:
             if sample is not None:
                 self._trust.reset()  # a frame without a usable face
+                self._eye_closing.reset()
             return
         if self._expected is None:
             self._expected = pos
+        # Raised eyebrows tilt the tracked angle; take the measured share out (0 if not calibrated).
+        pitch = sample.pitch - self.cfg.aim.pitch_per_brow_deg * sample.brow_up
         # A wink often starts like a blink (both eyes close, one reopens), so a wink that has
         # already begun is not treated as closed eyes.
         if (
             not winking
+            and both_closed  # now, not a moment ago: the timer outlives the eyes by a short gap
             and self._closed_since is not None
             and t - self._closed_since >= sc.eyes_closed_freeze_s
         ):
-            self.aim.reset()  # eyes closed: do not move, and start fresh when they open
+            # Eyes closed: do not move. Where the head went meanwhile counts when they open.
+            self.aim.hold(t, sample.yaw, pitch)
+            self._eye_closing.update(t, sample, may_start=False)
             for sw in self._switches.values():
                 sw.reset()  # and a long closure of both eyes is never a wink
             return
-        if self._gestures(t, sample):
-            self.aim.reset()  # held still during a gesture; start fresh afterwards
-            return
-        # Raised eyebrows tilt the tracked angle; take the measured share out (0 if not calibrated).
-        pitch = sample.pitch - self.cfg.aim.pitch_per_brow_deg * sample.brow_up
-        dx, dy = self.aim.update(t, sample.yaw, pitch)
+        was_closing = self._eye_closing.closing
+        slow = self.aim.speed < self.cfg.aim.eye_hold_below_deg_s
+        closing = self._eye_closing.update(t, sample, may_start=slow)
+        if closing and math.hypot(sample.yaw - self._open_pose[0], pitch - self._open_pose[1]) > (
+            self.cfg.aim.eye_hold_max_move_deg
+        ):
+            self._eye_closing.reset()  # more than a closing eye can explain: the head is moving
+            closing = False
+        if not closing:
+            self._open_pose = (sample.yaw, pitch)
+        held = self._gestures(t, sample)  # the cursor stays still during a gesture
         self._history.append((t, self._expected))
         while self._history and t - self._history[0][0] > 2.0:
             self._history.popleft()
+        if held or closing:
+            # A closing eye shifts the tracked angle, quickly out and slowly back, so following
+            # it would leave the cursor somewhere else after every blink.
+            self.aim.hold(t, sample.yaw, pitch)
+            if closing:
+                self.holds += not was_closing
+                for dwell in self._dwell.values():
+                    dwell.reset()  # a cursor that is being held is not "holding still to click"
+            return
+        dx, dy = self.aim.update(t, sample.yaw, pitch)
         if dx == 0.0 and dy == 0.0:
             return
         fx = self._expected[0] + self._frac[0] + dx
         fy = self._expected[1] + self._frac[1] + dy
         ix, iy = clamp_to_displays(round(fx), round(fy), self.adapter.displays())
-        # Keep the sub-pixel remainder only when we were not clamped at an edge.
-        self._frac = (fx - ix if abs(fx - ix) <= 0.5 else 0.0, fy - iy if abs(fy - iy) <= 0.5 else 0.0)
+        # Keep the sub-pixel remainder. At an edge the rest is dropped ("clutch") or kept ("keep").
+        keep = self.cfg.aim.keep_aligned
+        self._frac = (
+            fx - ix if keep or abs(fx - ix) <= 0.5 else 0.0,
+            fy - iy if keep or abs(fy - iy) <= 0.5 else 0.0,
+        )
         if (ix, iy) == self._expected:
             return
         if self.adapter.move_to(ix, iy):

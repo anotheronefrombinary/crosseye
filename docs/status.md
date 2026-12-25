@@ -4,19 +4,20 @@ Updated 2026-12-25.
 
 ## Current milestone
 
-**M2 is on hold for aiming: the user found head aiming too hard. New aim mode `prism` and an eyebrow correction are built and wait for the user's trial.**
+**M2 is on hold for aiming. Second round of aiming fixes is built and waits for the user's trial.**
 
-- Clicks: quick winks, mouth and eyebrows are not separable for this user (two live calibrations). The user chose the held wink (hold about half a second). Not built yet. Gesture clicks are off; Ctrl+Alt+K works.
-- Aiming: cause was the 18x gain ratio of the relative curve (drift), measured. Candidates compared in `docs/decisions.md`. Default mode not changed until the user has tried them.
-- Eyebrows move the tracked pitch about 4 degrees; calibration now measures it and the controller subtracts it (partial fix).
+- User's first trial of `prism` (2026-12-26): "aiming got better"; a blink moves the cursor; head and cursor do not stay aligned. Benchmarks: prism 4.05 s median to select (38 targets), relative even 4.21 s (32 targets); ranks nothing. The user has not said which felt better.
+- Built since: the cursor is held while an eye closes (slow head movement only); freezes no longer throw away head movement; trial flag `--keep-aligned` (prism). Causes and replay numbers in `docs/decisions.md`. Nothing of it confirmed live.
+- Clicks: the user chose the held wink (hold about half a second). Not built yet. Gesture clicks are off; Ctrl+Alt+K works.
+- Default aim mode is still `relative` until the user picks.
+- Known, not fixed: with the head tilted back the blink scores stay high, which freezes the cursor and can trigger the eyes-closed pause.
 
-Verified by the agent, without camera or real mouse: 128 fast tests, lint and types clean.
+Verified by the agent, without camera or real mouse: 136 fast tests, lint and types clean; the 120 s no-network test passed on commit 8ae2204 and has not been re-run since.
 
 User's next script:
-1. `uv run eyemouse calibrate --from reports/calibration-20261226-000009.npz` (saves the eyebrow correction)
-2. `uv run eyemouse benchmark --aim prism --seed 7 --log --note "prism"` (20 targets)
-3. `uv run eyemouse benchmark --aim relative --profile even --seed 7 --log --note "even"` (20 targets)
-4. `uv run eyemouse run --aim prism --log` for five minutes; raise eyebrows and watch the cursor
+1. `uv run eyemouse run --aim prism --log` for five minutes: blink while holding the cursor on something small
+2. `uv run eyemouse run --aim prism --keep-aligned --log` for five minutes, both screens
+3. Say which of the two is better, and whether prism or even felt better in the benchmarks
 
 Atlas still cannot run on this machine (import-isolation guard); work is done directly.
 
