@@ -324,6 +324,10 @@ class WindowsAdapter:
         finally:
             kernel32.CloseHandle(handle)
 
+    def double_click_time_s(self) -> float:
+        """The system's double-click time."""
+        return float(user32.GetDoubleClickTime()) / 1000.0
+
     def primary_scale(self) -> float:
         """Display scaling of the primary display, for example 1.25 at 125%."""
         try:

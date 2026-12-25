@@ -24,7 +24,7 @@ def test_pipeline_runs_stays_paused_and_never_touches_the_mouse():
     assert rt.controller.state is State.PAUSED
     assert ad.calls == []
     assert len(rt.latency_ms) > 20 and wd.beats > 20
-    assert [h[1] for h in ad.hotkeys] == ["P", "C"]
+    assert [h[1] for h in ad.hotkeys] == ["P", "C", "K"]
 
 
 def test_pipeline_without_a_face_goes_to_face_lost_and_does_not_move():

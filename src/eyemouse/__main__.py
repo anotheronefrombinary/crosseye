@@ -10,7 +10,8 @@ import os
 import sys
 import time
 
-from eyemouse.config import RELATIVE_PROFILES, Config
+from eyemouse.config import CLICK_SOURCES, RELATIVE_PROFILES, Config
+from eyemouse.profile import apply_profile, load_profile
 
 
 def _config(args: argparse.Namespace) -> Config:
@@ -23,25 +24,52 @@ def _config(args: argparse.Namespace) -> Config:
         relative=RELATIVE_PROFILES[args.profile],
     )
     cam = dataclasses.replace(cfg.camera, index=args.camera)
-    return dataclasses.replace(cfg, aim=aim, camera=cam, sounds=not args.quiet)
+    cfg = dataclasses.replace(cfg, aim=aim, camera=cam, sounds=not args.quiet)
+    if not args.no_profile:
+        cfg = apply_profile(cfg, load_profile())  # the user's calibrated gestures, if any
+    click = cfg.click
+    if args.left_click:
+        click = dataclasses.replace(click, left=args.left_click)
+    if args.right_click:
+        click = dataclasses.replace(click, right=args.right_click)
+    return dataclasses.replace(cfg, click=click)
+
+
+_WORDS = {
+    "none": "off",
+    "wink_left": "wink your left eye (short = click, twice = double click, long = drag)",
+    "wink_right": "wink your right eye",
+    "mouth": "open your mouth",
+    "brow": "raise your eyebrows",
+    "dwell": "hold the cursor still for 1 second",
+}
+
+
+def _describe(source: str) -> str:
+    return _WORDS.get(source, source)
 
 
 def cmd_run(args: argparse.Namespace) -> int:
     from eyemouse.runtime import Runtime
 
-    rt = Runtime(_config(args))
+    cfg = _config(args)
+    rt = Runtime(cfg)
     rt.debug = args.debug
     print(
-        "Eye Mouse (head mouse, milestone 1). Starts PAUSED.\n"
+        "Eye Mouse (head mouse and clicks, milestone 2). Starts PAUSED.\n"
         "  Ctrl+Alt+P            pause / resume\n"
         "  both eyes closed 2 s  pause / resume, hands-free\n"
         "  Ctrl+Alt+C            recentre\n"
+        "  Ctrl+Alt+K            left click at the cursor\n"
+        f"  left click            {_describe(cfg.click.left)}\n"
+        f"  right click           {_describe(cfg.click.right)}\n"
         "  Ctrl+C in this window quits\n"
         "Moving the physical mouse or touchpad always takes over."
     )
     with contextlib.suppress(KeyboardInterrupt):
         rt.run(args.seconds)
     print(json.dumps(rt.stats(), indent=2))
+    print(f"Session saved (numbers only): {rt.write_session()}")
     return 0
 
 
@@ -115,6 +143,9 @@ def main() -> int:
             default="balanced",
             help="how quickly the relative mode speeds up with head speed",
         )
+        p.add_argument("--left-click", choices=CLICK_SOURCES, help="what makes a left click")
+        p.add_argument("--right-click", choices=CLICK_SOURCES, help="what makes a right click")
+        p.add_argument("--no-profile", action="store_true", help="ignore the saved calibration")
         p.add_argument("--camera", type=int, default=0)
         p.add_argument("--invert-x", action="store_true")
         p.add_argument("--invert-y", action="store_true")

@@ -55,6 +55,7 @@ class Controller:
         self._frac = (0.0, 0.0)
         self._last_external_t = -math.inf
         self._last_admin_poll = -math.inf
+        self.why_no_face = ""  # plain words, for the session log
         # Clicks.
         self._on_event = on_event
         cc = cfg.click
@@ -158,7 +159,15 @@ class Controller:
 
     def _usable(self, s: FaceSample | None) -> bool:
         sc = self.cfg.safety
-        return s is not None and s.face and abs(s.yaw) <= sc.max_yaw_deg and abs(s.pitch) <= sc.max_pitch_deg
+        if s is None:
+            return False  # no new frame: says nothing about the face
+        if not s.face:
+            self.why_no_face = "no face found in the picture"
+            return False
+        if abs(s.yaw) > sc.max_yaw_deg or abs(s.pitch) > sc.max_pitch_deg:
+            self.why_no_face = f"head turned too far (yaw {s.yaw:.0f}, pitch {s.pitch:.0f} degrees)"
+            return False
+        return True
 
     # ---- the loop ------------------------------------------------------------------------
 

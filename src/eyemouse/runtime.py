@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import dataclasses
+import json
 import sys
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import cv2
@@ -47,8 +50,19 @@ class Runtime:
         self.camera = camera or Camera(cfg.camera)
         self.tracker = FaceTracker()
         self.watchdog = watchdog or WatchdogClient(cfg.safety.watchdog_timeout_s)
+        dct = getattr(self.adapter, "double_click_time_s", None)
+        if dct is not None:
+            cfg = dataclasses.replace(cfg, click=dataclasses.replace(cfg.click, double_click_s=dct()))
+            self.cfg = cfg
+        self.events: list[dict[str, object]] = []  # state changes and clicks: numbers and words only
+        self._t0 = time.perf_counter()
         self.controller = Controller(
-            cfg, make_aim(cfg.aim), self.adapter, on_state=self._on_state, on_buttons=self.watchdog.buttons
+            cfg,
+            make_aim(cfg.aim),
+            self.adapter,
+            on_state=self._on_state,
+            on_buttons=self.watchdog.buttons,
+            on_event=self._on_event,
         )
         self.latency_ms: list[float] = []
         self.frame_dt_ms: list[float] = []
@@ -59,9 +73,31 @@ class Runtime:
         hk = cfg.hotkeys
         self.adapter.add_hotkey(hk.pause_modifiers, hk.pause_key, self.controller.request_toggle)
         self.adapter.add_hotkey(hk.recentre_modifiers, hk.recentre_key, self.controller.request_recentre)
+        self.adapter.add_hotkey(hk.click_modifiers, hk.click_key, self.controller.request_click)
+
+    def _on_event(self, kind: str, t: float, pos: tuple[int, int]) -> None:
+        self.events.append({"s": round(t - self._t0, 3), "event": kind, "x": pos[0], "y": pos[1]})
+        self.log(f"[{time.strftime('%H:%M:%S')}] {kind} at {pos[0]}, {pos[1]}")
+        if self.cfg.sounds and sys.platform == "win32":
+            from eyemouse.platform.windows import beep
+
+            beep(1500, 25)
 
     def _on_state(self, old: State, new: State) -> None:
-        self.log(f"[{time.strftime('%H:%M:%S')}] {new.value}")
+        why = self.controller.why_no_face if new is State.FACE_LOST else ""
+        last = self.events[-1] if self.events else None
+        entry: dict[str, object] = {
+            "s": round(time.perf_counter() - self._t0, 3),
+            "event": "state",
+            "from": old.value,
+            "to": new.value,
+        }
+        if why:
+            entry["why"] = why
+        if new is State.MOUSE_OVERRIDE and last and "click" in str(last["event"]):
+            entry["seconds_after_our_own_click"] = round(float(entry["s"]) - float(last["s"]), 3)  # type: ignore[arg-type]
+        self.events.append(entry)
+        self.log(f"[{time.strftime('%H:%M:%S')}] {new.value}" + (f" ({why})" if why else ""))
         if new is State.ADMIN_WINDOW:
             self.log(
                 "  The window in front runs as administrator. Windows does not let a normal app control it.\n"
@@ -128,6 +164,26 @@ class Runtime:
         self.camera.stop()
         self.adapter.stop()
         self.tracker.close()
+
+    def write_session(self, folder: Path = Path("reports")) -> Path:
+        """Save what happened in this session: state changes, clicks and timing. No images."""
+        folder.mkdir(exist_ok=True)
+        out = folder / f"session-{time.strftime('%Y%m%d-%H%M%S')}.json"
+        cc = self.cfg.click
+        body = {
+            "date": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "seconds": round(time.perf_counter() - self._t0, 1),
+            "aim": self.cfg.aim.mode,
+            "click": {
+                "left": cc.left,
+                "right": cc.right,
+                "channels": {k: dataclasses.asdict(v) for k, v in cc.channels.items()},
+            },
+            "stats": self.stats(),
+            "events": self.events,
+        }
+        out.write_text(json.dumps(body, indent=2), encoding="utf-8")
+        return out
 
     def stats(self) -> dict[str, object]:
         def pct(v: list[float], q: float) -> float | str:
