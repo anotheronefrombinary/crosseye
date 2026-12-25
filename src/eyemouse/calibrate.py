@@ -7,6 +7,7 @@ face scores per frame); no picture is kept or written.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import time
 from collections.abc import Callable
@@ -18,8 +19,11 @@ import numpy as np
 import numpy.typing as npt
 
 from eyemouse.config import ChannelConfig, Config
-from eyemouse.core.gestures import Switch
-from eyemouse.core.types import FaceSample
+from eyemouse.core.controller import Controller
+from eyemouse.core.gestures import EyeBias
+from eyemouse.core.head_aim import make_aim
+from eyemouse.core.types import Button, FaceSample, State
+from eyemouse.platform.base import Rect
 
 Arr = npt.NDArray[Any]
 
@@ -49,10 +53,14 @@ CHUNK_S = 3.0  # the long "natural" phase is cut into pieces this long for count
 
 
 def signals(rec: dict[str, Arr]) -> dict[str, Arr]:
-    """Same definitions as core.gestures.signal, for whole recordings."""
+    """Same definitions as core.gestures.signal, for whole recordings, including the resting eye bias."""
+    diff = rec["blink_left"] - rec["blink_right"]
+    bias, corrected = EyeBias(), np.zeros(len(diff))
+    for i, (ti, di, ok) in enumerate(zip(rec["t"], diff, rec["face"], strict=True)):
+        corrected[i] = di - (bias.update(float(ti), float(di)) if ok else bias.value)
     return {
-        "wink_left": rec["blink_left"] - rec["blink_right"],
-        "wink_right": rec["blink_right"] - rec["blink_left"],
+        "wink_left": corrected,
+        "wink_right": -corrected,
         "mouth": rec["jaw_open"],
         "brow": rec["brow_up"],
     }
@@ -88,12 +96,58 @@ def _segments(rec: dict[str, Arr]) -> list[tuple[str, Arr]]:
     return out
 
 
-def _replay(t: Arr, x: Arr, ch: ChannelConfig) -> int:
-    """How many times the real switch turns on over these frames."""
-    sw, n = Switch(ch), 0
-    for ti, v in zip(t, x, strict=True):
-        n += sw.update(float(ti), float(v)) == "down"
-    return n
+class _NoMouse:
+    """Stands in for the operating system while a recording is replayed. Touches nothing."""
+
+    def __init__(self) -> None:
+        self.pos = (960, 540)
+
+    def displays(self) -> list[Rect]:
+        return [Rect(0, 0, 1920, 1080)]
+
+    def cursor_pos(self) -> tuple[int, int]:
+        return self.pos
+
+    def move_to(self, x: int, y: int) -> bool:
+        self.pos = (x, y)
+        return True
+
+    def button(self, button: Button, down: bool) -> bool:
+        return True
+
+    def modifier_keys_down(self) -> bool:
+        return False
+
+    def physical_mouse_activity(self) -> bool:
+        return False
+
+    def foreground_is_elevated(self) -> bool:
+        return False
+
+
+def _replay(rec: dict[str, Arr], gesture: str, ch: ChannelConfig, cfg: Config) -> Arr:
+    """Run the whole recording through the real controller with `gesture` as the left click.
+    Returns the frame index of every action it would have taken."""
+    channels = {**cfg.click.channels, gesture: ch}
+    click = dataclasses.replace(cfg.click, left=gesture, right="none", channels=channels)
+    cfg = dataclasses.replace(cfg, click=click)
+    at: list[int] = []
+    frame = {"i": 0}
+
+    def on_event(kind: str, _t: float, _pos: tuple[int, int]) -> None:
+        at.append(frame["i"])  # click, grab or drop: each is the gesture being acted on
+
+    c = Controller(cfg, make_aim(cfg.aim), _NoMouse(), on_event=on_event)
+    c.request_toggle()
+    cols = [rec[k] for k in ("t", "face", "yaw", "pitch", "blink_left", "blink_right", "jaw_open", "brow_up")]
+    for i, (t, face, yaw, pitch, bl, br, jaw, brow) in enumerate(zip(*cols, strict=True)):
+        frame["i"] = i
+        sample = FaceSample(float(t), bool(face), float(yaw), float(pitch), 0.0, float(bl), float(br),
+                            float(jaw), float(brow))  # fmt: skip
+        c.step(float(t), sample, True)
+        if c.state is State.PAUSED:  # the both-eyes-closed trials pause it; carry on
+            c.request_toggle()
+    return np.array(at, dtype=int)
 
 
 def analyse(rec: dict[str, Arr], cfg: Config | None = None) -> dict[str, Any]:
@@ -119,8 +173,9 @@ def analyse(rec: dict[str, Arr], cfg: Config | None = None) -> dict[str, Any]:
             on = (on + levels[0]) / 2
         on = round(on, 4)
         ch = ChannelConfig(on=on, off=round(on / 2, 4), hold_s=base.hold_s, lookback_s=base.lookback_s)
-        detected = sum(_replay(t[i], sig[g][i], ch) >= 1 for i in pos)
-        false = sum(_replay(t[i], sig[g][i], ch) for _, i in neg)
+        fired = _replay(rec, g, ch, cfg)  # the full click logic, not the bare threshold
+        detected = sum(bool(np.isin(fired, i).any()) for i in pos)
+        false = sum(int(np.isin(fired, i).sum()) for _, i in neg)
         head = [float(max(np.ptp(rec["yaw"][i]), np.ptp(rec["pitch"][i]))) for i in pos]
         rate = detected / len(pos)
         gestures[g] = {

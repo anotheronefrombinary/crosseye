@@ -60,11 +60,48 @@ def test_switch_onset_is_the_first_crossing_not_the_confirmation():
     assert sw.onset_t == pytest.approx(0.5, abs=0.02)
 
 
-def test_switch_hysteresis_survives_a_dip():
+def test_switch_survives_a_dip_that_stays_above_half_of_the_peak():
     def sig(t):
-        return 0.05 if 0.7 <= t < 0.75 else (0.3 if 0.5 <= t < 1.0 else 0.0)  # dips below on, above off
+        return 0.2 if 0.7 <= t < 0.75 else (0.3 if 0.5 <= t < 1.0 else 0.0)
 
     assert [e for e, _ in play(Switch(CH), 60, sig, 1.5)] == ["down", "up"]
+
+
+def test_slowly_reopening_eye_does_not_stretch_the_press():
+    # Strong wink for 0.3 s, then the difference lingers at a quarter of the peak for a second.
+    def sig(t):
+        return 0.3 if 0.5 <= t < 0.8 else (0.06 if 0.8 <= t < 1.8 else 0.0)
+
+    ev = play(Switch(CH), 60, sig, 2.5)
+    assert [e for e, _ in ev] == ["down", "up"]
+    assert ev[1][1] < 0.85
+
+
+def test_one_wink_with_two_humps_is_one_press():
+    def sig(t):
+        if 0.5 <= t < 0.7 or 0.8 <= t < 1.0:
+            return 0.3
+        return 0.1 if 0.7 <= t < 0.8 else 0.0  # dips to a third of the peak in between
+
+    assert [e for e, _ in play(Switch(CH), 60, sig, 2.0)] == ["down", "up"]
+
+
+def test_two_separate_winks_are_two_presses():
+    def sig(t):
+        return 0.3 if 0.5 <= t < 0.7 or 0.9 <= t < 1.1 else 0.02
+
+    assert [e for e, _ in play(Switch(CH), 60, sig, 2.0)] == ["down", "up", "down", "up"]
+
+
+def test_eye_bias_follows_the_resting_level_and_ignores_winks():
+    from eyemouse.core.gestures import EyeBias
+
+    b = EyeBias()
+    for i in range(300):  # 10 s at rest with the left eye scoring 0.035 higher
+        b.update(i / 30, 0.035)
+    for i in range(300, 330):  # a one-second wink
+        b.update(i / 30, 0.3)
+    assert abs(b.value - 0.035) < 0.005
 
 
 def test_dwell_fires_once_and_rearms_after_moving_away():

@@ -141,3 +141,19 @@ User's words: relative "is more accurate but it's hard to drag the mouse, I near
 - Whether our own button events are reported by Windows as physical mouse use (they would suspend control after each click). The session file records any takeover that follows a click.
 - Whether an uneven closing of both eyes starts a drag before the pause.
 - Whether mouth and brow clicks land on target despite the head movement they cause.
+
+## 2026-12-25: the M0 recording replayed through the whole click logic
+
+The detector numbers above came from the bare threshold. Replaying the same recording through the real controller (fake mouse) first gave **10 of 20 left winks, and 7 of them became drags**. Causes, found in the data, and fixed without lowering a threshold:
+
+1. **Resting difference between the eyes.** With both eyes open this user's left eye scored 0.03 to 0.04 higher than the right for minutes at a time, which is the level of the release threshold, so a left wink was never released and turned into a drag. Fix: the resting difference is followed slowly and taken out (`EyeBias`).
+2. **The eye reopens slowly.** After a wink the difference lingers at about a quarter of its peak for up to a second. Fix: a press is released at half of its own peak, and a new one cannot begin until the signal is back under a quarter of that peak, so one wink with two humps is one click.
+3. **Winks that begin like a blink.** This user closes both eyes and then reopens one. The both-eyes-closed rule started first and blocked the wink. Fix: a wink that has begun within the first 0.25 s wins; a closure that has lasted longer can never become a wink.
+
+After the fixes, same recording, default thresholds: **left 17/20, right 20/20, no click in 20 blinks, 60 s of rest, 10 mouth and 10 brow trials, no pause, no drag.** The three missed left winks include two whose difference peaks at 0.08, barely above a blink.
+
+Calibration now scores every gesture through the real controller, not the bare threshold. On this recording it reports left wink 17/20 (not usable, under 90%), right wink 20/20, mouth 10/10, brow 10/10, and chooses **mouth for left click and right wink for right click**.
+
+All of this is one recording of one person, used for both fixing and scoring. Not measured: 50 winks per eye in a fresh session, missed-click rate in real use, accidental clicks in 30 minutes of reading.
+
+Also: the keyboard click (Ctrl+Alt+K) waits until the modifier keys are up, otherwise it would be a Ctrl+Alt+click. The session file is opt-in (`--log`), rewritten at every event, and records why each takeover happened.

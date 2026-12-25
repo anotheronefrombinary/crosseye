@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 
 from eyemouse.config import CLICK_SOURCES, RELATIVE_PROFILES, Config
 from eyemouse.profile import apply_profile, load_profile
@@ -55,6 +56,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     cfg = _config(args)
     rt = Runtime(cfg)
     rt.debug = args.debug
+    if args.log:
+        rt.session_log = Path("reports")
     print(
         "Eye Mouse (head mouse and clicks, milestone 2). Starts PAUSED.\n"
         "  Ctrl+Alt+P            pause / resume\n"
@@ -69,7 +72,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     with contextlib.suppress(KeyboardInterrupt):
         rt.run(args.seconds)
     print(json.dumps(rt.stats(), indent=2))
-    print(f"Session saved (numbers only): {rt.write_session()}")
+    if args.log:
+        print(f"Session saved (numbers only): {rt.write_session()}")
     return 0
 
 
@@ -153,6 +157,11 @@ def main() -> int:
         p.add_argument("--left-click", choices=CLICK_SOURCES, help="what makes a left click")
         p.add_argument("--right-click", choices=CLICK_SOURCES, help="what makes a right click")
         p.add_argument("--no-profile", action="store_true", help="ignore the saved calibration")
+        p.add_argument(
+            "--log",
+            action="store_true",
+            help="keep a file in reports/ with state changes, click positions and timing (no images)",
+        )
         p.add_argument("--camera", type=int, default=0)
         p.add_argument("--invert-x", action="store_true")
         p.add_argument("--invert-y", action="store_true")

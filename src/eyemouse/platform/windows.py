@@ -305,6 +305,10 @@ class WindowsAdapter:
 
     # ---- administrator windows -----------------------------------------------------------
 
+    def modifier_keys_down(self) -> bool:
+        # VK_SHIFT, VK_CONTROL, VK_MENU (Alt), VK_LWIN, VK_RWIN
+        return any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in (0x10, 0x11, 0x12, 0x5B, 0x5C))
+
     def foreground_is_elevated(self) -> bool:
         if self._self_elevated:
             return False  # we run as administrator ourselves, so nothing is out of reach

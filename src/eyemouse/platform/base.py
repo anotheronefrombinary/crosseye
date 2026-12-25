@@ -62,5 +62,9 @@ class OSAdapter(Protocol):
     def physical_mouse_activity(self) -> bool:
         """True if a physical pointing device was used since the last call. Never true for our own input."""
 
+    def modifier_keys_down(self) -> bool:
+        """True while Ctrl, Alt, Shift or the system key is held. A click sent then would be
+        a modified click (Ctrl+click and so on)."""
+
     def foreground_is_elevated(self) -> bool:
         """True if the window in front belongs to a process we are not allowed to control."""

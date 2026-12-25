@@ -21,7 +21,7 @@ from collections.abc import Callable
 
 from eyemouse.config import Config
 from eyemouse.core.clicks import Act, Action, ClickMachine
-from eyemouse.core.gestures import Dwell, Switch, signal
+from eyemouse.core.gestures import Dwell, EyeBias, Switch, signal
 from eyemouse.core.head_aim import HeadAim
 from eyemouse.core.types import Button, FaceSample, State
 from eyemouse.platform.base import OSAdapter, clamp_to_displays
@@ -56,6 +56,7 @@ class Controller:
         self._last_external_t = -math.inf
         self._last_admin_poll = -math.inf
         self.why_no_face = ""  # plain words, for the session log
+        self.why_override = ""
         # Clicks.
         self._on_event = on_event
         cc = cfg.click
@@ -70,11 +71,12 @@ class Controller:
         self._dwell = {
             b: Dwell(cc.dwell_s, cc.dwell_radius_px) for b, src in self._sources.items() if src == "dwell"
         }
+        self._eye_bias = EyeBias()
         self._history: deque[tuple[float, tuple[int, int]]] = deque()
         self._press_pos: dict[Button, tuple[int, int]] = {}
         self._last_click_pos: tuple[int, int] | None = None
         self._settle_until = -math.inf
-        self._key_click = False
+        self._key_click_t: float | None = None
 
     # ---- requests from other threads (hotkeys) -------------------------------------------
 
@@ -148,7 +150,7 @@ class Controller:
         self._history.clear()
         self._press_pos.clear()
         self._settle_until = -math.inf
-        self._key_click = False
+        self._key_click_t = None
 
     def _toggle(self, t: float) -> None:
         if self.state is State.PAUSED:
@@ -181,7 +183,7 @@ class Controller:
             elif req == "recentre" and self.state is State.ACTIVE:
                 self._recentre()
             elif req == "click" and self.state is State.ACTIVE and self.cfg.click.key_click:
-                self._key_click = True
+                self._key_click_t = t
 
         face = camera_ok and self._usable(sample)
 
@@ -244,16 +246,23 @@ class Controller:
         # The physical mouse always wins.
         pos = self.adapter.cursor_pos()
         external = self.adapter.physical_mouse_activity()
+        if external:
+            self.why_override = "a physical mouse or touchpad reported movement"
         if not external and self.state is State.MOUSE_OVERRIDE:
             # While the user has the mouse, any cursor change at all is theirs. Touchpads do
             # not always show up as a physical device, and slow positioning moves few pixels.
             external = self._expected is not None and pos != self._expected
+            if external:
+                self.why_override = "the cursor moved while the user had the mouse"
         elif not external and self._expected is not None:
             far = self._dist(pos, self._expected) > sc.cursor_mismatch_px
             far_prev = (
                 self._prev_expected is None or self._dist(pos, self._prev_expected) > sc.cursor_mismatch_px
             )
             external = far and far_prev
+            if external:
+                gap = self._dist(pos, self._expected)
+                self.why_override = f"the cursor was {gap:.0f} px from where this app put it"
         if external:
             self._last_external_t = t
             self._set(State.MOUSE_OVERRIDE, t)
@@ -268,7 +277,13 @@ class Controller:
             return
         if self._expected is None:
             self._expected = pos
-        if self._closed_since is not None and t - self._closed_since >= sc.eyes_closed_freeze_s:
+        # A wink often starts like a blink (both eyes close, one reopens), so a wink that has
+        # already begun is not treated as closed eyes.
+        if (
+            not winking
+            and self._closed_since is not None
+            and t - self._closed_since >= sc.eyes_closed_freeze_s
+        ):
             self.aim.reset()  # eyes closed: do not move, and start fresh when they open
             for sw in self._switches.values():
                 sw.reset()  # and a long closure of both eyes is never a wink
@@ -328,7 +343,8 @@ class Controller:
         if action.act is Act.CLICK:
             self._click(button, pos, t, f"{button.value} click")
         elif action.act is Act.CLICK_SAME_PLACE:
-            self._click(button, self._last_click_pos or pos, t, "double click")
+            kind = "double click" if button is Button.LEFT else f"{button.value} click"
+            self._click(button, self._last_click_pos or pos, t, kind)
         elif action.act is Act.GRAB:
             self._place(pos)
             if self.press(button):
@@ -344,8 +360,9 @@ class Controller:
         """Run the click logic for this frame. True means: hold the cursor still."""
         assert self._expected is not None
         hold = False
+        bias = self._eye_bias.update(t, sample.blink_left - sample.blink_right)
         for button, sw in self._switches.items():
-            ev = sw.update(t, signal(self._sources[button], sample))
+            ev = sw.update(t, signal(self._sources[button], sample, bias))
             if ev == "down":
                 # Back to where the user was aiming before the gesture disturbed the head.
                 self._press_pos[button] = self._pos_before(sw.onset_t - sw.cfg.lookback_s)
@@ -357,9 +374,14 @@ class Controller:
                 self._do(button, action, t)
             hold = hold or sw.on
         hold = hold or t < self._settle_until
-        if self._key_click:
-            self._key_click = False
-            self._click(Button.LEFT, self._expected, t, "left click (key)")
+        if self._key_click_t is not None:
+            # The hotkey is Ctrl+Alt+K: wait until the keys are up, or the click would be
+            # a Ctrl+Alt+click. Give up after 2 s.
+            if t - self._key_click_t > 2.0:
+                self._key_click_t = None
+            elif not self.adapter.modifier_keys_down():
+                self._key_click_t = None
+                self._click(Button.LEFT, self._expected, t, "left click (key)")
         if not hold:
             for button, dwell in self._dwell.items():
                 if dwell.update(t, self._expected):

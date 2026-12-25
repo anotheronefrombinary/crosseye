@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import json
 import sys
@@ -56,6 +57,8 @@ class Runtime:
             self.cfg = cfg
         self.events: list[dict[str, object]] = []  # state changes and clicks: numbers and words only
         self._t0 = time.perf_counter()
+        self._stamp = time.strftime("%Y%m%d-%H%M%S")
+        self.session_log: Path | None = None  # opt-in: a folder to keep the session file in
         self.controller = Controller(
             cfg,
             make_aim(cfg.aim),
@@ -77,6 +80,7 @@ class Runtime:
 
     def _on_event(self, kind: str, t: float, pos: tuple[int, int]) -> None:
         self.events.append({"s": round(t - self._t0, 3), "event": kind, "x": pos[0], "y": pos[1]})
+        self._autosave()
         self.log(f"[{time.strftime('%H:%M:%S')}] {kind} at {pos[0]}, {pos[1]}")
         if self.cfg.sounds and sys.platform == "win32":
             from eyemouse.platform.windows import beep
@@ -84,7 +88,11 @@ class Runtime:
             beep(1500, 25)
 
     def _on_state(self, old: State, new: State) -> None:
-        why = self.controller.why_no_face if new is State.FACE_LOST else ""
+        why = ""
+        if new is State.FACE_LOST:
+            why = self.controller.why_no_face
+        elif new is State.MOUSE_OVERRIDE:
+            why = self.controller.why_override
         last = self.events[-1] if self.events else None
         entry: dict[str, object] = {
             "s": round(time.perf_counter() - self._t0, 3),
@@ -97,6 +105,7 @@ class Runtime:
         if new is State.MOUSE_OVERRIDE and last and "click" in str(last["event"]):
             entry["seconds_after_our_own_click"] = round(float(entry["s"]) - float(last["s"]), 3)  # type: ignore[arg-type]
         self.events.append(entry)
+        self._autosave()
         self.log(f"[{time.strftime('%H:%M:%S')}] {new.value}" + (f" ({why})" if why else ""))
         if new is State.ADMIN_WINDOW:
             self.log(
@@ -165,10 +174,16 @@ class Runtime:
         self.adapter.stop()
         self.tracker.close()
 
+    def _autosave(self) -> None:
+        """With the session log on, rewrite it at every event, so closing the window loses nothing."""
+        if self.session_log is not None:
+            with contextlib.suppress(OSError):
+                self.write_session(self.session_log)
+
     def write_session(self, folder: Path = Path("reports")) -> Path:
         """Save what happened in this session: state changes, clicks and timing. No images."""
         folder.mkdir(exist_ok=True)
-        out = folder / f"session-{time.strftime('%Y%m%d-%H%M%S')}.json"
+        out = folder / f"session-{self._stamp}.json"
         cc = self.cfg.click
         body = {
             "date": time.strftime("%Y-%m-%d %H:%M:%S"),

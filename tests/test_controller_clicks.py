@@ -140,6 +140,24 @@ def test_our_own_click_does_not_look_like_the_physical_mouse():
     assert r.c.state is State.ACTIVE
 
 
+def test_wink_that_begins_like_a_blink_still_clicks():
+    # Both eyes close, the right one reopens after 0.15 s, the left stays shut for 0.4 s.
+    r = Rig()
+    r.go(0.15, left=0.75, right=0.7)
+    r.go(0.4, left=0.7, right=0.3)
+    r.go(0.3)
+    assert r.buttons == CLICK_L
+
+
+def test_resting_difference_between_the_eyes_does_not_hold_the_button():
+    # The left eye scores 0.04 higher all the time. A 0.3 s wink must still be a click, not a drag.
+    r = Rig()
+    r.go(3.0, left=0.24, right=0.20)
+    r.go(0.3, left=0.7, right=0.4)
+    r.go(1.5, left=0.24, right=0.20)
+    assert r.buttons == CLICK_L and r.events == ["left click"]
+
+
 def test_double_wink_sends_both_clicks_at_the_same_place():
     r = Rig()
     r.go(0.5)
@@ -245,6 +263,27 @@ def test_keyboard_key_clicks_at_the_cursor():
     r.go(0.1)
     assert r.buttons == CLICK_L
     assert abs(r.event_pos[0][0] - r.ad.pos[0]) <= 2  # the filter may still add a pixel afterwards
+
+
+def test_keyboard_click_waits_until_ctrl_and_alt_are_released():
+    r = Rig(left="none", right="none")
+    r.ad.modifiers = True
+    r.c.request_click()
+    r.go(0.3)
+    assert r.buttons == []  # would have been a Ctrl+Alt+click
+    r.ad.modifiers = False
+    r.go(0.1)
+    assert r.buttons == CLICK_L
+
+
+def test_keyboard_click_is_dropped_if_the_keys_stay_down():
+    r = Rig(left="none", right="none")
+    r.ad.modifiers = True
+    r.c.request_click()
+    r.go(2.5)
+    r.ad.modifiers = False
+    r.go(0.3)
+    assert r.buttons == []
 
 
 def test_dwell_clicks_once_after_the_cursor_rests():

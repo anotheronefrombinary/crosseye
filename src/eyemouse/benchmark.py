@@ -55,6 +55,8 @@ def _pct(v: list[float], q: float) -> float | str:
 
 def cmd_benchmark(args: argparse.Namespace, cfg: Config) -> int:
     rt = Runtime(cfg, log=lambda _m: None)
+    if args.log:
+        rt.session_log = Path("reports")
     worker = threading.Thread(target=rt.run, daemon=True)
     worker.start()
     screen = rt.adapter.displays()[0]
@@ -145,7 +147,8 @@ def cmd_benchmark(args: argparse.Namespace, cfg: Config) -> int:
             break
     rt.stop()
     worker.join(5)
-    rt.write_session()
+    if args.log:
+        rt.write_session()
     cv2.destroyAllWindows()
 
     hits = [t for t in trials if t["hit"]]

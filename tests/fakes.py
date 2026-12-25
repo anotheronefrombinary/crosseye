@@ -11,6 +11,7 @@ class FakeAdapter:
         self.pos = (960, 600)
         self.calls: list[tuple] = []
         self.physical = False
+        self.modifiers = False
         self.elevated = False
         self.refuse = False
         self._displays = [Rect(0, 0, 1920, 1200), Rect(1920, 0, 3840, 1080)]
@@ -31,6 +32,9 @@ class FakeAdapter:
     def button(self, button: Button, down: bool) -> bool:
         self.calls.append(("button", button, down))
         return not self.refuse
+
+    def modifier_keys_down(self) -> bool:
+        return self.modifiers
 
     def physical_mouse_activity(self) -> bool:
         p, self.physical = self.physical, False
