@@ -298,7 +298,9 @@ class Controller:
         if self._gestures(t, sample):
             self.aim.reset()  # held still during a gesture; start fresh afterwards
             return
-        dx, dy = self.aim.update(t, sample.yaw, sample.pitch)
+        # Raised eyebrows tilt the tracked angle; take the measured share out (0 if not calibrated).
+        pitch = sample.pitch - self.cfg.aim.pitch_per_brow_deg * sample.brow_up
+        dx, dy = self.aim.update(t, sample.yaw, pitch)
         self._history.append((t, self._expected))
         while self._history and t - self._history[0][0] > 2.0:
             self._history.popleft()

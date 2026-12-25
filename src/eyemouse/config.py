@@ -37,7 +37,27 @@ RELATIVE_PROFILES: dict[str, RelativeAimConfig] = {
     "precise": RelativeAimConfig(speed_fast_deg_s=30.0),  # first version: needs a hard flick
     "balanced": RelativeAimConfig(),
     "fast": RelativeAimConfig(speed_slow_deg_s=2.0, speed_fast_deg_s=12.0, curve_exponent=1.0),
+    # Slow and fast gain only 2.7x apart (the others: 18x), so going out fast and coming back
+    # slowly leaves the head much less turned.
+    "even": RelativeAimConfig(gain_slow_px_per_deg=30.0, gain_fast_px_per_deg=80.0, curve_exponent=1.0),
 }
+
+
+@dataclass(frozen=True)
+class PrismAimConfig:
+    """Head angle maps to cursor position with one gain, and slow movement is scaled down for
+    precision. The distance the cursor falls behind because of that is limited, and is given
+    back while the head moves fast (offset recovery, after PRISM: Frees, Kessler and Kay 2007).
+    The head therefore cannot end up turned away from where the cursor is."""
+
+    px_per_deg: float = 64.0  # 30 degrees of yaw spans 1920 px
+    slow_scale: float = 0.25  # share of the gain used for slow movement (16 px per degree)
+    speed_slow_deg_s: float = 2.0  # at or below this: slow_scale
+    speed_fast_deg_s: float = 10.0  # at or above this: full gain, and the offset is given back
+    max_offset_deg: float = 4.0  # the cursor is never further than this behind the head
+    recover_share: float = 0.5  # while fast: extra movement, as a share of the head movement
+    dead_band_deg: float = 0.03
+    vertical_scale: float = 1.3
 
 
 @dataclass(frozen=True)
@@ -53,7 +73,11 @@ class JoystickAimConfig:
 
 @dataclass(frozen=True)
 class AimConfig:
-    mode: str = "relative"  # "relative", "joystick" or "absolute"
+    mode: str = "relative"  # "relative", "prism", "joystick" or "absolute"
+    # Raising the eyebrows tilts the tracked head angle (measured: -3.2 to -4.0 degrees of pitch
+    # per unit of eyebrow score in three recordings). `eyemouse calibrate` measures it; the
+    # controller takes it out before aiming. 0 = no correction.
+    pitch_per_brow_deg: float = 0.0
     absolute_px_per_deg: float = 64.0  # "absolute" mode: 30 degrees of yaw spans 1920 px
     invert_x: bool = False
     invert_y: bool = False
@@ -62,6 +86,7 @@ class AimConfig:
     filter: FilterConfig = field(default_factory=FilterConfig)
     relative: RelativeAimConfig = field(default_factory=RelativeAimConfig)
     joystick: JoystickAimConfig = field(default_factory=JoystickAimConfig)
+    prism: PrismAimConfig = field(default_factory=PrismAimConfig)
 
 
 @dataclass(frozen=True)

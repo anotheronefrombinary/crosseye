@@ -267,3 +267,23 @@ def test_mouse_movement_from_before_switching_on_is_not_a_takeover():
     c.request_toggle()
     c.step(0.0, FaceSample(0.0, True, 0.0, 0.0, 0.0, 0.0, 0.0), True)
     assert c.state is State.ACTIVE
+
+
+def test_raised_eyebrows_do_not_move_the_cursor_once_the_tilt_is_calibrated():
+    import dataclasses
+
+    def moved(per_brow):
+        cfg = Config()
+        cfg = dataclasses.replace(cfg, aim=dataclasses.replace(cfg.aim, pitch_per_brow_deg=per_brow))
+        ad = FakeAdapter()
+        c = Controller(cfg, make_aim(cfg.aim), ad)
+        c.request_toggle()
+        for i in range(90):
+            t = i / 30
+            brow = min(max((t - 1.0) / 0.3, 0.0), 1.0)  # eyebrows go up after one second
+            # the tracked pitch tilts by -4 degrees per unit of eyebrow score, as measured
+            c.step(t, FaceSample(t, True, 0.0, -4.0 * brow, 0.0, 0.0, 0.0, 0.0, brow), True)
+        return abs(ad.pos[1] - 600)
+
+    assert moved(0.0) > 100  # uncorrected: the cursor follows the eyebrows
+    assert moved(-4.0) <= 2

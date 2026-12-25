@@ -158,3 +158,13 @@ def test_winks_held_until_the_cue_ends_are_drags_and_are_not_called_reliable():
     assert g["detected"] == 0 and g["held_so_long_it_became_a_drag"] >= 9
     assert not g["usable"] and "drag" in g["why_not"]
     assert r["chosen"]["left"] != "wink_left"
+
+
+def test_eyebrow_tilt_is_measured_and_reaches_the_aim_settings():
+    rec = synthetic()
+    rec["pitch"] = rec["pitch"] - 4.0 * np.clip(rec["brow_up"], 0, 1)
+    r = analyse(rec)
+    assert -4.3 < r["pitch_change_per_unit_of_eyebrow_score_deg"] < -3.7
+    cfg = apply_profile(Config(), to_profile(r))
+    assert cfg.aim.pitch_per_brow_deg == r["pitch_change_per_unit_of_eyebrow_score_deg"]
+    assert abs(analyse(synthetic())["pitch_change_per_unit_of_eyebrow_score_deg"]) < 0.1

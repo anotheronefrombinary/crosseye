@@ -138,3 +138,55 @@ def test_absolute_mode_returns_to_start_when_head_returns():
 def test_make_aim_rejects_unknown_mode():
     with pytest.raises(ValueError):
         make_aim(AimConfig(mode="nope"))
+
+
+# ---- prism: position-like with a precision zone ---------------------------------------------
+
+
+def _drive(aim, moves, fps=30):
+    """`moves` is a list of (degrees of yaw, degrees per second). Returns the cursor x after each move."""
+    t, yaw, x, out = 0.0, 0.0, 0.0, []
+    aim.update(t, yaw, 0.0)
+    for deg, speed in moves:
+        n = max(round(abs(deg) / speed * fps), 1)
+        for _ in range(n):
+            t += 1 / fps
+            yaw += deg / n
+            x += aim.update(t, yaw, 0.0)[0]
+        for _ in range(fps):  # a second of rest
+            t += 1 / fps
+            x += aim.update(t, yaw, 0.0)[0]
+        out.append(x)
+    return out
+
+
+def test_prism_out_fast_and_back_slowly_leaves_at_most_the_offset_limit():
+    from eyemouse.config import PrismAimConfig
+
+    c = PrismAimConfig()
+    aim = make_aim(AimConfig(mode="prism"))
+    out, back = _drive(aim, [(10, 25), (-10, 2)])
+    assert abs(out) > 0.9 * 10 * c.px_per_deg
+    assert abs(back) <= c.max_offset_deg * c.px_per_deg + 1  # the old curve left about 950 px
+    # ... and the same for the mode it replaces, to show the difference is real
+    rel = make_aim(AimConfig(mode="relative"))
+    _, left = _drive(rel, [(10, 25), (-10, 2)])
+    assert abs(left) > 3 * abs(back)
+
+
+def test_prism_gives_the_offset_back_during_the_next_fast_movement():
+    aim = make_aim(AimConfig(mode="prism"))
+    _drive(aim, [(10, 25), (-10, 2)])
+    assert math.hypot(*aim.offset_deg) > 3.0
+    _drive(aim, [(12, 25)])
+    assert math.hypot(*aim.offset_deg) < 1.0  # the slow end of the movement adds a little again
+
+
+def test_prism_slow_movement_is_finer_than_fast_but_always_moves_the_cursor():
+    from eyemouse.config import PrismAimConfig
+
+    c = PrismAimConfig()
+    (slow,) = _drive(make_aim(AimConfig(mode="prism")), [(2, 1)])
+    assert 0.6 * 2 * c.px_per_deg * c.slow_scale < abs(slow) < 1.3 * 2 * c.px_per_deg * c.slow_scale
+    (far,) = _drive(make_aim(AimConfig(mode="prism")), [(20, 1)])  # slow all the way still gets there
+    assert abs(far) > (20 - c.max_offset_deg - 1) * c.px_per_deg

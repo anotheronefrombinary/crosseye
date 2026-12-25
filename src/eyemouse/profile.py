@@ -61,7 +61,11 @@ def apply_profile(cfg: Config, profile: dict[str, Any] | None) -> Config:
         left=left if left in CLICK_SOURCES else cfg.click.left,
         right=right if right in CLICK_SOURCES else cfg.click.right,
     )
-    return dataclasses.replace(cfg, click=click)
+    aim = cfg.aim
+    brow = profile.get("pitch_per_brow_deg")
+    if isinstance(brow, (int, float)) and not isinstance(brow, bool) and -8.0 <= brow <= 0.0:
+        aim = dataclasses.replace(aim, pitch_per_brow_deg=float(brow))
+    return dataclasses.replace(cfg, click=click, aim=aim)
 
 
 def channel_dict(c: ChannelConfig) -> dict[str, float]:

@@ -63,6 +63,25 @@ def rest_pose(rec: dict[str, Arr]) -> tuple[float, float]:
     return round(float(np.median(rec["yaw"][m])), 1), round(float(np.median(rec["pitch"][m])), 1)
 
 
+def pitch_per_brow(rec: dict[str, Arr]) -> float:
+    """How much the tracked pitch changes per unit of eyebrow score, within the eyebrow trials
+    (each trial's own median removed, so a change of posture between trials does not count).
+    0 when it cannot be measured or is outside what has been seen (-8 to 0)."""
+    xs, ys = [], []
+    for k in np.unique(rec["trial"][rec["phase"] == "brow"]):
+        i = np.where((rec["phase"] == "brow") & (rec["trial"] == k) & rec["face"])[0]
+        if len(i) >= 5:
+            xs.append(rec["brow_up"][i] - np.median(rec["brow_up"][i]))
+            ys.append(rec["pitch"][i] - np.median(rec["pitch"][i]))
+    if not xs:
+        return 0.0
+    x, y = np.concatenate(xs), np.concatenate(ys)
+    if float((x * x).sum()) < 1.0:  # the eyebrows hardly moved
+        return 0.0
+    slope = float((x * y).sum() / (x * x).sum())
+    return round(slope, 2) if -8.0 <= slope <= 0.0 else 0.0
+
+
 def _samples(rec: dict[str, Arr]) -> list[FaceSample]:
     cols = [rec[k] for k in ("t", "face", "yaw", "pitch", "blink_left", "blink_right", "jaw_open", "brow_up")]
     return [
@@ -188,6 +207,7 @@ def analyse(rec: dict[str, Arr], cfg: Config | None = None) -> dict[str, Any]:
         "rest_pose_deg": {"yaw": yaw0, "pitch": pitch0},
         "gestures_ignored_beyond_deg": {"yaw": cfg.click.pose_yaw_deg, "pitch": cfg.click.pose_pitch_deg},
         "frames_where_gestures_count": round(float(trusted.mean()), 3),
+        "pitch_change_per_unit_of_eyebrow_score_deg": pitch_per_brow(rec),
     }
     gestures: dict[str, Any] = {}
     for g in GESTURES:
@@ -281,6 +301,7 @@ def to_profile(result: dict[str, Any]) -> dict[str, Any]:
         "right": result["chosen"]["right"],
         "rest_yaw_deg": result["rest_pose_deg"]["yaw"],
         "rest_pitch_deg": result["rest_pose_deg"]["pitch"],
+        "pitch_per_brow_deg": result["pitch_change_per_unit_of_eyebrow_score_deg"],
         "channels": channels,
     }
 

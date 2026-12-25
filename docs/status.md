@@ -4,18 +4,19 @@ Updated 2026-12-25.
 
 ## Current milestone
 
-**M2, clicks: first live test failed because of calibration; fixed; waiting for the user's second test.**
+**M2 is on hold for aiming: the user found head aiming too hard. New aim mode `prism` and an eyebrow correction are built and wait for the user's trial.**
 
-First live session (2026-12-25): calibration rejected every gesture and chose dwell, so only dwell clicks were ever sent (they do work: about 80 real clicks, none caused a takeover). Causes and fixes are in `docs/decisions.md` ("first live M2 session"). In that calibration the user held every wink until the second beep, so they were drags, not clicks; the saved recording cannot set up click gestures. A fresh calibration with quick winks is needed (step 1 below). The profile on disk still says dwell until then.
+- Clicks: quick winks, mouth and eyebrows are not separable for this user (two live calibrations). The user chose the held wink (hold about half a second). Not built yet. Gesture clicks are off; Ctrl+Alt+K works.
+- Aiming: cause was the 18x gain ratio of the relative curve (drift), measured. Candidates compared in `docs/decisions.md`. Default mode not changed until the user has tried them.
+- Eyebrows move the tracked pitch about 4 degrees; calibration now measures it and the controller subtracts it (partial fix).
 
-No wink click has been made on the real mouse yet.
-
-Verified by the agent, without camera or real mouse: 123 fast tests, lint and types clean, calibration re-run on the user's recording and the click logic replayed on the M0 recording.
+Verified by the agent, without camera or real mouse: 128 fast tests, lint and types clean.
 
 User's next script:
-1. `uv run eyemouse calibrate` (fresh; quick winks, do not hold)
-2. `uv run eyemouse benchmark --log --note "wink test"`
-3. `uv run eyemouse run --log` (Notepad: click, double click, right click, drag; one click on the second display; look at the keyboard and back; then read for a few minutes)
+1. `uv run eyemouse calibrate --from reports/calibration-20261226-000009.npz` (saves the eyebrow correction)
+2. `uv run eyemouse benchmark --aim prism --log --note "prism"` (20 targets)
+3. `uv run eyemouse benchmark --aim relative --profile even --log --note "even"` (20 targets)
+4. `uv run eyemouse run --aim prism --log` for five minutes; raise eyebrows and watch the cursor
 
 Atlas still cannot run on this machine (import-isolation guard); work is done directly.
 

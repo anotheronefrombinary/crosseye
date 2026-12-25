@@ -205,4 +205,30 @@ Fresh calibration with quick winks (`reports/calibration-20261226-000009.npz`): 
 - Mouth: 0.79 unintended against 0.56 deliberate. Eyebrows: 0.88 against 0.91.
 - No threshold was moved. Decision on the click gesture is the user's.
 
-Aiming (user: "really hard to aim", slow head movement leaves the cursor behind until the head is fully turned). Benchmark, head only, dwell 0.6 s: 25 of 25, median 5.58 s to select, 4.03 s to first entry, stopped at 25 of 100. Frame log of that session: below 2 deg/s of head speed (28% of the time) the cursor did not move in more than half of the frames; the head ranged over yaw -26 to 22 and pitch -22 to 30 degrees. Cause: the dead band and the low slow-speed gain of the relative mode throw away slow head movement, so head and cursor drift apart. Not fixed yet.
+Aiming (user: "really hard to aim", slow head movement leaves the cursor behind until the head is fully turned). Benchmark, head only, dwell 0.6 s: 25 of 25, median 5.58 s to select, 4.03 s to first entry, stopped at 25 of 100. Frame log of that session: below 2 deg/s of head speed (28% of the time) the cursor did not move in more than half of the frames; the head ranged over yaw -26 to 22 and pitch -22 to 30 degrees. Cause as first written here (the dead band) was wrong; corrected in the next entry.
+
+## 2026-12-26: aiming, cause and new candidates; eyebrows; held wink chosen
+
+User: "do what you recommend, fix aiming first"; also: the cursor follows raised eyebrows.
+
+Cause of the hard aiming (correction of the entry above): not the dead band (0.06 degrees). The relative curve's slow gain is 6 px per degree and its fast gain 110, an 18x ratio. A turn out and a slower turn back do not cancel. Simulated with noise like the measured one: 10 degrees out at 25 deg/s then back at 2 deg/s moves the cursor 1021 px out and 63 px back. The head ends up turned with the cursor far from where it started; in the benchmark the head ranged over about 50 degrees.
+
+Candidates, same simulated turns, the real 60 s rest recording (M0) and the benchmark's head trace replayed open-loop:
+
+| mode | out fast / back slow, px left over | 10 deg at 2 deg/s, px | 3 deg at 1 deg/s, px | rest jitter, px rms | cursor x not explained by head angle, px rms |
+|---|---|---|---|---|---|
+| relative balanced (was default) | 958 | 64 | 18 | 3.6 | 452 |
+| relative "even" (30 to 80 px/deg) | 453 | 317 | 89 | 8.2 | 263 |
+| absolute (64 px/deg) | 4 | 641 | 191 | 13.5 | 26 |
+| prism (new) | 255 | 382 | 52 | 7.3 | 101 |
+
+- `prism`: constant 64 px/deg, slow movement scaled to a quarter for precision, the resulting lag limited to 4 degrees and paid back during fast movement (offset recovery after PRISM, Frees, Kessler and Kay 2007). Bounded drift and fine control together.
+- Absolute has no drift but 13.5 px of rest jitter against a 32 px target, which fits the user's "very fast but hard to aim".
+- Replay is open-loop: it cannot show time to target. The user's benchmark and trial decide. Default not changed yet.
+- Losers so far: joystick (user: "very bad"), relative balanced (drift, measured above).
+
+Eyebrows: in three recordings the tracked pitch changes by -3.2, -3.8 and -4.0 degrees per unit of eyebrow score within the eyebrow trials. A pose from the nose points alone, and from eye corners plus nose, moves as well (3.4 to 6.6 degrees), and in the image the inner eye corners rise 5.8 px and the nose tip 7.9 px: so part is a real small head tilt and part the tracker; they cannot be separated with this data. Rigid-point pose was therefore rejected (no better, noisier at rest for two of three point sets). Built instead: calibration measures the slope and the controller subtracts it from pitch before aiming. Cross-checked between recordings: the pitch change during an eyebrow raise drops 5.3 to 2.4, 4.5 to 1.7 and 8.3 to 6.0 degrees. It is a partial fix. The mouth slope is not consistent (-4 to -10), so it is not corrected. The matrix pose is still used for the gesture and face-lost limits.
+
+Clicks: the user chose the held wink (hold about half a second to click). This departs from the brief's short-wink click because quick winks cannot be told from blinks for this user (entry above). Not built yet; the 0.8 s drag limit must be re-derived when it is.
+
+Gaze: still M3 behind its gate (two of three M0 rounds failed). Until then the head must cover the whole screen alone.

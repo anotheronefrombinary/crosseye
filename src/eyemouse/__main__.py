@@ -147,7 +147,7 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def common(p: argparse.ArgumentParser) -> None:
-        p.add_argument("--aim", choices=["relative", "joystick", "absolute"], default="relative")
+        p.add_argument("--aim", choices=["relative", "prism", "joystick", "absolute"], default="relative")
         p.add_argument(
             "--profile",
             choices=sorted(RELATIVE_PROFILES),
