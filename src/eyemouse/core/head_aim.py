@@ -83,8 +83,8 @@ class RelativeAim(_Base):
         c = self.cfg.relative
         s = (speed - c.speed_slow_deg_s) / (c.speed_fast_deg_s - c.speed_slow_deg_s)
         s = min(max(s, 0.0), 1.0)
-        return (
-            c.gain_slow_px_per_deg + (c.gain_fast_px_per_deg - c.gain_slow_px_per_deg) * s**c.curve_exponent
+        return c.gain_slow_px_per_deg + (c.gain_fast_px_per_deg - c.gain_slow_px_per_deg) * float(
+            s**c.curve_exponent
         )
 
     def update(self, t: float, yaw: float, pitch: float) -> tuple[float, float]:
