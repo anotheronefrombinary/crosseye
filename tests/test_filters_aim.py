@@ -73,6 +73,16 @@ def test_relative_fast_movement_crosses_far():
     assert x > 900
 
 
+def test_relative_ordinary_turn_covers_a_useful_distance():
+    # 10 degrees in 0.8 s is an unhurried head turn. The first curve gave about 420 px,
+    # which made the user strain; the default must give at least twice that.
+    def yaw(t):
+        return -10.0 * (0.5 - 0.5 * math.cos(math.pi * min(t / 0.8, 1.0)))
+
+    x, _ = run(RelativeAim(AimConfig()), 30, 2.0, yaw)
+    assert x > 800
+
+
 @pytest.mark.parametrize("mode", ["relative", "joystick"])
 def test_same_travel_at_15_and_60_fps(mode):
     def yaw(t):

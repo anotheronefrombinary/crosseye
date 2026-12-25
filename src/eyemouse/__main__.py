@@ -10,12 +10,18 @@ import os
 import sys
 import time
 
-from eyemouse.config import Config
+from eyemouse.config import RELATIVE_PROFILES, Config
 
 
 def _config(args: argparse.Namespace) -> Config:
     cfg = Config()
-    aim = dataclasses.replace(cfg.aim, mode=args.aim, invert_x=args.invert_x, invert_y=args.invert_y)
+    aim = dataclasses.replace(
+        cfg.aim,
+        mode=args.aim,
+        invert_x=args.invert_x,
+        invert_y=args.invert_y,
+        relative=RELATIVE_PROFILES[args.profile],
+    )
     cam = dataclasses.replace(cfg.camera, index=args.camera)
     return dataclasses.replace(cfg, aim=aim, camera=cam, sounds=not args.quiet)
 
@@ -103,6 +109,12 @@ def main() -> int:
 
     def common(p: argparse.ArgumentParser) -> None:
         p.add_argument("--aim", choices=["relative", "joystick", "absolute"], default="relative")
+        p.add_argument(
+            "--profile",
+            choices=sorted(RELATIVE_PROFILES),
+            default="balanced",
+            help="how quickly the relative mode speeds up with head speed",
+        )
         p.add_argument("--camera", type=int, default=0)
         p.add_argument("--invert-x", action="store_true")
         p.add_argument("--invert-y", action="store_true")

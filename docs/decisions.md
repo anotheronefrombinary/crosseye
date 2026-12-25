@@ -92,3 +92,16 @@ Newest last. Numbers are measured on this machine unless a source is given.
   - Rest minute, head moving 6.9 degrees in yaw and 13.7 in pitch: relative travelled 69 x 117 px; absolute 431 x 1097 px; joystick ran off by tens of thousands of pixels, because the head sat away from its neutral pose.
   - Reading: relative is the most forgiving of small head motion; joystick needs the user to come back to neutral deliberately. Pointing quality is not measured until the live benchmark.
 - **Eyes-closed gesture.** The count now ignores steps without a new frame and survives dropouts up to 150 ms. The 0.5 threshold is not measured for a held closure (M0 has none); `eyemouse run --debug` prints the blink scores so the first live session shows the real values.
+
+## 2026-12-25: first feel trial of the three aim modes, and the gain curve
+
+User's words: relative "is more accurate but it's hard to drag the mouse, I nearly broke my neck to aim, then recalibrate and aim"; joystick "is very bad"; absolute "is very fast but hard to aim".
+
+- **Joystick is dropped as a default candidate.** It stays in the code for comparison until the benchmark.
+- **Cause of the neck strain, found by simulation, not by guessing:** the first relative curve reached full gain only at 30 degrees per second, with a slow (squared) start. An unhurried 10 degree turn in 1.5 s moved the cursor 140 px, and a brisk one in 0.8 s moved 419 px, so crossing the screen needed a hard flick or several repositionings.
+- **Three profiles for the relative mode** (`--profile`), same slow gain of 6 px per degree and top gain of 110. Pixels travelled for a turn of (20 deg, 0.6 s), (10, 0.8), (10, 1.5), (5, 0.5), (3, 1.0), (1, 1.0), and cursor wander over the 24 recorded M0 fixations (median / 75th percentile):
+  - `precise` (first version, full gain at 30 deg/s, squared): 2008, 419, 140, 116, 19, 6 px; wander 2.1 / 7.5 px.
+  - `balanced` (new default, full gain at 15 deg/s, squared): 2122, 922, 464, 391, 25, 6 px; wander 2.1 / 7.5 px.
+  - `fast` (full gain at 12 deg/s, straight line from 2 deg/s): 2156, 1003, 839, 460, 89, 6 px; wander 2.1 / 12.7 px.
+- These are simulated head turns. Which profile the user prefers: not yet tested.
+- Absolute at 64 px per degree was "hard to aim"; its fixation wander on the recordings was 24 px median, which fits. Not tuned further for now.

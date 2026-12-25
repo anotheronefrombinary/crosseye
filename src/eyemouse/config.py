@@ -26,8 +26,18 @@ class RelativeAimConfig:
     gain_slow_px_per_deg: float = 6.0  # used below speed_slow: pixel-level control
     gain_fast_px_per_deg: float = 110.0  # used above speed_fast: crossing the screen
     speed_slow_deg_s: float = 3.0
-    speed_fast_deg_s: float = 30.0
+    speed_fast_deg_s: float = 15.0  # full gain at an ordinary head turn, not only a flick
+    curve_exponent: float = 2.0  # 1 = gain rises in a straight line with speed, 2 = slow start
     vertical_scale: float = 1.3  # nodding is harder than turning
+
+
+# Gain curves for the relative mode, compared on the same simulated head turns and the
+# recorded M0 fixations (numbers in docs/decisions.md).
+RELATIVE_PROFILES: dict[str, RelativeAimConfig] = {
+    "precise": RelativeAimConfig(speed_fast_deg_s=30.0),  # first version: needs a hard flick
+    "balanced": RelativeAimConfig(),
+    "fast": RelativeAimConfig(speed_slow_deg_s=2.0, speed_fast_deg_s=12.0, curve_exponent=1.0),
+}
 
 
 @dataclass(frozen=True)

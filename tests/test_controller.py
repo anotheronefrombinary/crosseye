@@ -119,8 +119,11 @@ def test_one_eye_closed_never_toggles_pause():
 def test_cursor_frozen_while_eyes_closed():
     c, ad, _ = make()
     t = activate(c)
-    feed(c, t, 1.5, yaw=lambda t: -10 * t, blink=(0.9, 0.9))
-    assert max(abs(m[1] - 960) for m in ad.moves) < 40 if ad.moves else True
+    # The freeze starts after 0.25 s of closed eyes; from then on the head must not move the cursor.
+    t = feed(c, t, 0.4, yaw=lambda t: -10 * t, blink=(0.9, 0.9))
+    frozen_at = ad.pos
+    feed(c, t, 1.0, yaw=lambda t: -4 - 10 * t, blink=(0.9, 0.9))
+    assert ad.pos == frozen_at
 
 
 def test_face_lost_stops_and_releases_held_button():
