@@ -4,7 +4,7 @@ Updated 2026-12-25.
 
 ## Current milestone
 
-**M1, head mouse: built, waiting for the user's camera tests.** Nothing that needs a face or a real mouse is confirmed yet.
+**M2, clicks: in progress.** M1 was closed by the user ("continue") with several measurements still missing; they are listed in `docs/decisions.md` and below.
 
 ## Machine
 

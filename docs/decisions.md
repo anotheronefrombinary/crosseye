@@ -105,3 +105,11 @@ User's words: relative "is more accurate but it's hard to drag the mouse, I near
   - `fast` (full gain at 12 deg/s, straight line from 2 deg/s): 2156, 1003, 839, 460, 89, 6 px; wander 2.1 / 12.7 px.
 - These are simulated head turns. Which profile the user prefers: not yet tested.
 - Absolute at 64 px per degree was "hard to aim"; its fixation wander on the recordings was 24 px median, which fits. Not tuned further for now.
+
+## 2026-12-25: M1 closed by the user; M2 started
+
+- User on the `balanced` and `fast` profiles: "both is norm". `balanced` stays the default.
+- M1 items **not measured**: head-only benchmark (100 targets), 5-minute trials, frame-to-cursor timing on the real camera, keyboard-look test, packaged exe with a camera, poor-light frame rate.
+- Open: cause of "loses track sometimes"; whether to keep the cursor moving over administrator windows (current behaviour, stop and tell, stays until the user answers).
+- The user does not paste console output, so from M2 `run` and `benchmark` write a numeric session file to `reports/` (state changes with reason and time, click events, exit statistics; no images) that the agent reads.
+- The agent never starts `run` or `benchmark` from its own shell.
