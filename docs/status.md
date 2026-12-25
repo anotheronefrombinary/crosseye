@@ -14,8 +14,8 @@ Verified by the agent, without camera or real mouse: 128 fast tests, lint and ty
 
 User's next script:
 1. `uv run eyemouse calibrate --from reports/calibration-20261226-000009.npz` (saves the eyebrow correction)
-2. `uv run eyemouse benchmark --aim prism --log --note "prism"` (20 targets)
-3. `uv run eyemouse benchmark --aim relative --profile even --log --note "even"` (20 targets)
+2. `uv run eyemouse benchmark --aim prism --seed 7 --log --note "prism"` (20 targets)
+3. `uv run eyemouse benchmark --aim relative --profile even --seed 7 --log --note "even"` (20 targets)
 4. `uv run eyemouse run --aim prism --log` for five minutes; raise eyebrows and watch the cursor
 
 Atlas still cannot run on this machine (import-isolation guard); work is done directly.

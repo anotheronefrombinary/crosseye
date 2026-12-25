@@ -176,6 +176,7 @@ def main() -> int:
     p = sub.add_parser("benchmark", help="measure target selection and save a report")
     common(p)
     p.add_argument("--mode", choices=["head"], default="head")
+    p.add_argument("--seed", type=int, help="same number = same targets, to compare two settings")
     p.add_argument("--targets", type=int, default=100)
     p.add_argument("--note", default="", help="lighting, glasses, distance: free text for the report")
     p.set_defaults(fn=None)

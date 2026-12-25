@@ -14,6 +14,7 @@ Nothing is estimated: a number that was not measured is written as "not measured
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import math
 import platform
@@ -63,7 +64,7 @@ def cmd_benchmark(args: argparse.Namespace, cfg: Config) -> int:
     w, h = screen.right - screen.left, screen.bottom - screen.top
     scale = rt.adapter.primary_scale()
     radius = TARGET_LOGICAL_PX * scale / 2
-    seed = int(time.time())
+    seed = args.seed if getattr(args, "seed", None) is not None else int(time.time())
     by_click = cfg.click.left != "none"
     seen_events = 0
     wrong_clicks = 0
@@ -156,6 +157,8 @@ def cmd_benchmark(args: argparse.Namespace, cfg: Config) -> int:
         "date": time.strftime("%Y-%m-%d %H:%M:%S"),
         "mode": "head and click" if by_click else "head only",
         "aim": cfg.aim.mode,
+        "aim_settings": dataclasses.asdict(getattr(cfg.aim, cfg.aim.mode, cfg.aim.relative)),
+        "eyebrow_pitch_correction_deg_per_unit": cfg.aim.pitch_per_brow_deg,
         "selection": f"left click by: {cfg.click.left}" if by_click else f"dwell {DWELL_S} s (clicks off)",
         "wrong_clicks_n": wrong_clicks if by_click else "not measured (clicks are off)",
         "complete": not aborted and len(trials) == args.targets,

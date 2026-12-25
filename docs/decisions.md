@@ -232,3 +232,5 @@ Eyebrows: in three recordings the tracked pitch changes by -3.2, -3.8 and -4.0 d
 Clicks: the user chose the held wink (hold about half a second to click). This departs from the brief's short-wink click because quick winks cannot be told from blinks for this user (entry above). Not built yet; the 0.8 s drag limit must be re-derived when it is.
 
 Gaze: still M3 behind its gate (two of three M0 rounds failed). Until then the head must cover the whole screen alone.
+
+Check of the eyebrow correction on ordinary aiming (the benchmark frame log of 2026-12-26): the eyebrow score stayed at or below 0.13 (99th percentile 0.057) while aiming; replaying prism with and without the correction changes cursor y by 4 px rms, 26 px at most. It does not work against upward aiming in that session. `benchmark --seed N` gives two settings the same targets; reports now carry the aim settings. Twenty targets cannot rank close results (two earlier runs of one mode differed by about 1 s median); the user's feel decides.

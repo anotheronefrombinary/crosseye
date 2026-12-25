@@ -224,6 +224,10 @@ class Runtime:
             "date": time.strftime("%Y-%m-%d %H:%M:%S"),
             "seconds": round(time.perf_counter() - self._t0, 1),
             "aim": self.cfg.aim.mode,
+            "aim_settings": dataclasses.asdict(
+                getattr(self.cfg.aim, self.cfg.aim.mode, self.cfg.aim.relative)
+            ),
+            "eyebrow_pitch_correction_deg_per_unit": self.cfg.aim.pitch_per_brow_deg,
             "click": {
                 "left": cc.left,
                 "right": cc.right,
