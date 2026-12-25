@@ -275,4 +275,11 @@ Head-to-cursor relation in prism, spread of the middle 90% of the time, replayed
 | even benchmark | 7.7 / 9.5 | 3.2 / 4.3 | 3.2 / 4.3 |
 | free run (contains pauses and touchpad use, which start a new relation) | 42.0 / 14.8 | 44.0 / 15.7 | 20.5 / 15.7 |
 
+Checks that limit these claims (same replay, cursor seeded from the recorded position):
+
+- The default barely changes the alignment in replay (21.1 to 20.9 and 42.0 to 44.0 degrees in x). Only the flag does, and only open-loop.
+- With `--keep-aligned` on the real two screens the replayed cursor sat at a screen edge in 99%, 74% and 28% of the frames of the three recordings (5%, 0% and 11% in the recordings themselves). The head movement was made under the old behaviour, where the user let the head wander (pitch 15 degrees or more for most of the prism benchmark), so this overstates it; but it shows the price: one head angle per screen point. The two screens are 3840 px, 60 degrees of yaw at 64 px per degree; the tracker is not trusted beyond 40 degrees and gestures count only within 20 degrees of the resting pose. A fixed relation therefore cannot serve both screens fully; the gaze stage (M3) is what the design has for that.
+- Freezes and holds now end in a catch-up step. Replayed default: the cursor stood still for 4 frames or more while the head moved over 2 degrees, then stepped, 8 times in the prism benchmark (median 136 px, largest 851 px), once in the even benchmark (112 px), 3 times in the free run (largest 204 px). The eye-closing holds alone: at most 306 px. The eyes-closed freeze has no limit on what it stores.
+- The blink hold is verified on the cued calibration blinks only.
+
 Not measured: any of this live. Whether the benchmark's target exits come from blinks (the log has no target positions). A blink score that stays high with the head tilted back (44% of frames with pitch below 0 in the free run had both scores at or above 0.5) still freezes the cursor and can trigger the eyes-closed pause; cause known, not fixed.

@@ -12,12 +12,12 @@ Updated 2026-12-25.
 - Default aim mode is still `relative` until the user picks.
 - Known, not fixed: with the head tilted back the blink scores stay high, which freezes the cursor and can trigger the eyes-closed pause.
 
-Verified by the agent, without camera or real mouse: 136 fast tests, lint and types clean; the 120 s no-network test passed on commit 8ae2204 and has not been re-run since.
+Verified by the agent, without camera or real mouse: 136 fast tests, lint and types clean; the 120 s no-network test passed on commit d6d5ee3 (`1 passed, 136 deselected`).
 
 User's next script:
-1. `uv run eyemouse run --aim prism --log` for five minutes: blink while holding the cursor on something small
-2. `uv run eyemouse run --aim prism --keep-aligned --log` for five minutes, both screens
-3. Say which of the two is better, and whether prism or even felt better in the benchmarks
+1. `uv run eyemouse run --aim prism --log` for five minutes: blink while holding the cursor on something small (if it stutters or jumps: the same with `--no-eye-hold`)
+2. Optional: `uv run eyemouse run --aim prism --keep-aligned --log`; look at the middle of the laptop screen and press Ctrl+Alt+C first; edges no longer re-align
+3. Say which is better, and whether prism or even felt better in the benchmarks
 
 Atlas still cannot run on this machine (import-isolation guard); work is done directly.
 

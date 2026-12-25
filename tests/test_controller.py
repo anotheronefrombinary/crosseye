@@ -406,7 +406,7 @@ def test_head_movement_made_while_the_face_was_lost():
     assert _face_lost_while_turning(keep=True) >= 5 * 64 - 4 * 64 - 2  # trial: follow, within the lag
 
 
-def test_pause_and_physical_mouse_still_start_a_new_relation_when_keeping_aligned():
+def test_pause_still_starts_a_new_relation_when_keeping_aligned():
     cfg = Config(aim=AimConfig(mode="prism", keep_aligned=True))
     ad = FakeAdapter()
     c = Controller(cfg, make_aim(cfg.aim), ad)
