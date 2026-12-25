@@ -196,3 +196,13 @@ Open:
 - Only 40% of the "natural" step survives the pose limit, so the accidental-click rate must come from the reading test.
 - One session shows active then paused within 8 ms after the hotkey. Cause not found.
 - Clicks on the second display (head turned more): not measured.
+
+## 2026-12-26: second live M2 session: quick winks cannot be told apart; aiming is hard
+
+Fresh calibration with quick winks (`reports/calibration-20261226-000009.npz`): nothing usable, gesture clicks off.
+- Quick winks: the other eye closes almost as far (for example 0.77 against 0.74). Sustained difference 0.07 to 0.26 (left) and 0.07 to 0.22 (right); unintended difference at a normal head pose 0.17 and 0.19. They overlap. This is the M0 stop rule again, now with the pose limit in place.
+- Held winks (first calibration) did separate: 0.27 to 0.43 against 0.14 to 0.18, because the other eye reopens after about half a second. The user said holding tires the eye.
+- Mouth: 0.79 unintended against 0.56 deliberate. Eyebrows: 0.88 against 0.91.
+- No threshold was moved. Decision on the click gesture is the user's.
+
+Aiming (user: "really hard to aim", slow head movement leaves the cursor behind until the head is fully turned). Benchmark, head only, dwell 0.6 s: 25 of 25, median 5.58 s to select, 4.03 s to first entry, stopped at 25 of 100. Frame log of that session: below 2 deg/s of head speed (28% of the time) the cursor did not move in more than half of the frames; the head ranged over yaw -26 to 22 and pitch -22 to 30 degrees. Cause: the dead band and the low slow-speed gain of the relative mode throw away slow head movement, so head and cursor drift apart. Not fixed yet.
