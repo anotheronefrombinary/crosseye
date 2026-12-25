@@ -1,9 +1,11 @@
-"""Target-selection benchmark. Milestone 1: head only, selection by dwell (clicks arrive in M2).
+"""Target-selection benchmark: head aiming; selection by the click gesture, or by dwell if clicks are off.
 
 Protocol (fixed before any result was seen; see docs/decisions.md):
 - Round targets, 32 logical px across (physical size = 32 x display scaling), at random
   positions on the primary display, one at a time.
-- A target is selected when the cursor stays inside it for DWELL_S without leaving.
+- With a click gesture set: a target is selected by a left click inside it; a left click
+  outside it is counted as a wrong click and the trial goes on.
+- With clicks off: a target is selected when the cursor stays inside it for DWELL_S.
 - A target not selected within TIMEOUT_S is a miss.
 - A trial during which control stops (pause, face lost, physical mouse) is void and repeated.
 Nothing is estimated: a number that was not measured is written as "not measured".
@@ -60,6 +62,10 @@ def cmd_benchmark(args: argparse.Namespace, cfg: Config) -> int:
     scale = rt.adapter.primary_scale()
     radius = TARGET_LOGICAL_PX * scale / 2
     seed = int(time.time())
+    by_click = cfg.click.left != "none"
+    seen_events = 0
+    wrong_clicks = 0
+    trial_wrong = 0
     rng = random.Random(seed)
 
     cv2.namedWindow(WIN, cv2.WINDOW_NORMAL)
@@ -86,6 +92,7 @@ def cmd_benchmark(args: argparse.Namespace, cfg: Config) -> int:
 
         img = np.zeros((h, w, 3), np.uint8)
         if not active:
+            seen_events = len(rt.events)
             if t_start is not None:  # control stopped mid-trial: void it and draw a new target
                 voided += 1
                 target, t_start, t_enter, first_entry, entries = new_target(), None, None, None, 0
@@ -105,7 +112,17 @@ def cmd_benchmark(args: argparse.Namespace, cfg: Config) -> int:
                     first_entry = now - t_start
             elif not inside:
                 t_enter = None
-            done = t_enter is not None and now - t_enter >= DWELL_S
+            done = not by_click and t_enter is not None and now - t_enter >= DWELL_S
+            new_events, seen_events = rt.events[seen_events:], len(rt.events)
+            for ev in new_events:
+                if "click" not in str(ev["event"]) or "right" in str(ev["event"]):
+                    continue
+                ex, ey = int(ev["x"]) - screen.left, int(ev["y"]) - screen.top  # type: ignore[call-overload]
+                if by_click and math.hypot(ex - target[0], ey - target[1]) <= radius:
+                    done = True
+                elif by_click:
+                    wrong_clicks += 1
+                    trial_wrong += 1
             timeout = now - t_start >= TIMEOUT_S
             if done or timeout:
                 trials.append({
@@ -114,8 +131,10 @@ def cmd_benchmark(args: argparse.Namespace, cfg: Config) -> int:
                     "time_to_first_entry_s": round(first_entry, 3) if first_entry is not None else None,
                     "time_to_select_s": round(now - t_start, 3) if done else None,
                     "entries": entries,
+                    "wrong_clicks": trial_wrong,
                 })  # fmt: skip
                 target, t_start, t_enter, first_entry, entries = new_target(), None, None, None, 0
+                trial_wrong = 0
             colour = (0, 255, 0) if inside else (0, 200, 255)
             cv2.circle(img, (round(target[0]), round(target[1])), round(radius), colour, -1, cv2.LINE_AA)
             cv2.putText(img, f"{len(trials)} / {args.targets}", (30, 50), cv2.FONT_HERSHEY_SIMPLEX, 1.0,
@@ -126,14 +145,16 @@ def cmd_benchmark(args: argparse.Namespace, cfg: Config) -> int:
             break
     rt.stop()
     worker.join(5)
+    rt.write_session()
     cv2.destroyAllWindows()
 
     hits = [t for t in trials if t["hit"]]
     report = {
         "date": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "mode": "head only",
+        "mode": "head and click" if by_click else "head only",
         "aim": cfg.aim.mode,
-        "selection": f"dwell {DWELL_S} s (no click exists before milestone 2)",
+        "selection": f"left click by: {cfg.click.left}" if by_click else f"dwell {DWELL_S} s (clicks off)",
+        "wrong_clicks_n": wrong_clicks if by_click else "not measured (clicks are off)",
         "complete": not aborted and len(trials) == args.targets,
         "trials_n": len(trials),
         "voided_trials": voided,
@@ -160,7 +181,9 @@ def cmd_benchmark(args: argparse.Namespace, cfg: Config) -> int:
         "pipeline": rt.stats(),
         "trials": trials,
     }  # fmt: skip
-    out = Path("reports") / f"benchmark-head-{time.strftime('%Y%m%d-%H%M%S')}.json"
+    out = (
+        Path("reports") / f"benchmark-{'click' if by_click else 'head'}-{time.strftime('%Y%m%d-%H%M%S')}.json"
+    )
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps({k: v for k, v in report.items() if k != "trials"}, indent=2))
