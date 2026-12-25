@@ -65,6 +65,46 @@ class AimConfig:
 
 
 @dataclass(frozen=True)
+class ChannelConfig:
+    """One face gesture used as a switch. It is "on" after the signal has stayed at or above
+    `on` for `hold_s`, and "off" again when the signal falls below `off`."""
+
+    on: float
+    off: float
+    hold_s: float = 0.07
+    lookback_s: float = 0.15  # the click lands where the cursor was this long before the gesture began
+
+
+def _default_channels() -> dict[str, ChannelConfig]:
+    # Starting values from one person's M0 recording (docs/decisions.md). `eyemouse calibrate`
+    # replaces them with values measured for the current user.
+    return {
+        "wink_left": ChannelConfig(on=0.07, off=0.035),
+        "wink_right": ChannelConfig(on=0.07, off=0.035),
+        "mouth": ChannelConfig(on=0.35, off=0.2, lookback_s=0.3),
+        "brow": ChannelConfig(on=0.45, off=0.25, lookback_s=0.3),
+    }
+
+
+CLICK_SOURCES = ("none", "wink_left", "wink_right", "mouth", "brow", "dwell")
+
+
+@dataclass(frozen=True)
+class ClickConfig:
+    """Which gesture does what. Every action can be given any source, or "none"."""
+
+    left: str = "none"  # click, double click and drag
+    right: str = "none"  # right click
+    long_press_s: float = 0.8  # a gesture held this long grabs (drag) instead of clicking
+    double_click_s: float = 0.5  # replaced by the system's double-click time at start
+    settle_s: float = 0.2  # the cursor stays frozen this long after a gesture ends
+    dwell_s: float = 1.0
+    dwell_radius_px: float = 14.0
+    key_click: bool = True  # the click hotkey sends a left click
+    channels: dict[str, ChannelConfig] = field(default_factory=_default_channels)
+
+
+@dataclass(frozen=True)
 class SafetyConfig:
     face_lost_after_s: float = 0.25  # no usable face for this long: stop and release buttons
     face_return_after_s: float = 0.4  # the face must be back this long before control resumes
@@ -89,12 +129,14 @@ class CameraConfig:
 
 @dataclass(frozen=True)
 class HotkeyConfig:
-    """Global hotkeys as (modifiers, virtual key). Defaults: Ctrl+Alt+P and Ctrl+Alt+C."""
+    """Global hotkeys as (modifiers, virtual key). Defaults: Ctrl+Alt+P, Ctrl+Alt+C and Ctrl+Alt+K (click)."""
 
     pause_modifiers: tuple[str, ...] = ("ctrl", "alt")
     pause_key: str = "P"
     recentre_modifiers: tuple[str, ...] = ("ctrl", "alt")
     recentre_key: str = "C"
+    click_modifiers: tuple[str, ...] = ("ctrl", "alt")
+    click_key: str = "K"
 
 
 @dataclass(frozen=True)
@@ -103,4 +145,5 @@ class Config:
     safety: SafetyConfig = field(default_factory=SafetyConfig)
     camera: CameraConfig = field(default_factory=CameraConfig)
     hotkeys: HotkeyConfig = field(default_factory=HotkeyConfig)
+    click: ClickConfig = field(default_factory=ClickConfig)
     sounds: bool = True

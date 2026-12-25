@@ -16,6 +16,7 @@ import numpy.typing as npt
 from eyemouse.core.types import FaceSample
 
 BS_BLINK_LEFT, BS_BLINK_RIGHT = 9, 10  # eyeBlinkLeft, eyeBlinkRight
+BS_BROW_UP, BS_JAW_OPEN = 3, 25  # browInnerUp, jawOpen
 
 
 def model_path() -> Path:
@@ -63,7 +64,10 @@ class FaceTracker:
             return FaceSample(t, False)
         yaw, pitch, roll = head_angles(res.facial_transformation_matrixes[0])
         bs = res.face_blendshapes[0]
-        return FaceSample(t, True, yaw, pitch, roll, bs[BS_BLINK_LEFT].score, bs[BS_BLINK_RIGHT].score)
+        return FaceSample(
+            t, True, yaw, pitch, roll,
+            bs[BS_BLINK_LEFT].score, bs[BS_BLINK_RIGHT].score, bs[BS_JAW_OPEN].score, bs[BS_BROW_UP].score,
+        )  # fmt: skip
 
     def close(self) -> None:
         self._lm.close()

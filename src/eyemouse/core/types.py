@@ -17,6 +17,8 @@ class FaceSample:
     roll: float = 0.0  # degrees
     blink_left: float = 0.0  # 0 open .. 1 closed, the USER'S left eye
     blink_right: float = 0.0
+    jaw_open: float = 0.0  # 0 closed .. 1 wide open
+    brow_up: float = 0.0  # 0 relaxed .. 1 raised
 
 
 class State(Enum):

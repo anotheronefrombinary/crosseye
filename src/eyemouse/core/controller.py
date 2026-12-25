@@ -8,15 +8,20 @@ Rules it enforces:
 - Any reason to stop (pause, face lost, camera lost, physical mouse, administrator
   window) stops movement and releases every held button.
 - Holding both eyes closed toggles pause, and is the only gesture active while paused.
+- Clicks happen only while active. A click lands where the cursor was just before the
+  gesture began, and the cursor is held still while the gesture lasts.
 """
 
 from __future__ import annotations
 
 import math
 import queue
+from collections import deque
 from collections.abc import Callable
 
 from eyemouse.config import Config
+from eyemouse.core.clicks import Act, Action, ClickMachine
+from eyemouse.core.gestures import Dwell, Switch, signal
 from eyemouse.core.head_aim import HeadAim
 from eyemouse.core.types import Button, FaceSample, State
 from eyemouse.platform.base import OSAdapter, clamp_to_displays
@@ -30,6 +35,7 @@ class Controller:
         adapter: OSAdapter,
         on_state: Callable[[State, State], None] | None = None,
         on_buttons: Callable[[frozenset[Button]], None] | None = None,
+        on_event: Callable[[str, float, tuple[int, int]], None] | None = None,
     ) -> None:
         self.cfg = cfg
         self.aim = aim
@@ -49,6 +55,25 @@ class Controller:
         self._frac = (0.0, 0.0)
         self._last_external_t = -math.inf
         self._last_admin_poll = -math.inf
+        # Clicks.
+        self._on_event = on_event
+        cc = cfg.click
+        self._sources = {Button.LEFT: cc.left, Button.RIGHT: cc.right}
+        self._switches = {
+            b: Switch(cc.channels[src]) for b, src in self._sources.items() if src in cc.channels
+        }
+        self._machines = {
+            Button.LEFT: ClickMachine(cc.long_press_s, cc.double_click_s),
+            Button.RIGHT: ClickMachine(cc.long_press_s, cc.double_click_s, allow_drag=False),
+        }
+        self._dwell = {
+            b: Dwell(cc.dwell_s, cc.dwell_radius_px) for b, src in self._sources.items() if src == "dwell"
+        }
+        self._history: deque[tuple[float, tuple[int, int]]] = deque()
+        self._press_pos: dict[Button, tuple[int, int]] = {}
+        self._last_click_pos: tuple[int, int] | None = None
+        self._settle_until = -math.inf
+        self._key_click = False
 
     # ---- requests from other threads (hotkeys) -------------------------------------------
 
@@ -57,6 +82,10 @@ class Controller:
 
     def request_recentre(self) -> None:
         self._requests.put("recentre")
+
+    def request_click(self) -> None:
+        """A left click at the cursor, from the keyboard alternative."""
+        self._requests.put("click")
 
     # ---- buttons (used by the click logic in M2 and by the watchdog self-test) -----------
 
@@ -95,6 +124,7 @@ class Controller:
         old, self.state = self.state, new
         if new is not State.ACTIVE:
             self.release_all()
+            self._reset_clicks()
         else:
             self._restart_aim()
             self._last_face_t = t
@@ -106,6 +136,18 @@ class Controller:
         self._expected = None
         self._prev_expected = None
         self._frac = (0.0, 0.0)
+
+    def _reset_clicks(self) -> None:
+        for sw in self._switches.values():
+            sw.reset()
+        for m in self._machines.values():
+            m.reset()
+        for d in self._dwell.values():
+            d.reset()
+        self._history.clear()
+        self._press_pos.clear()
+        self._settle_until = -math.inf
+        self._key_click = False
 
     def _toggle(self, t: float) -> None:
         if self.state is State.PAUSED:
@@ -129,14 +171,19 @@ class Controller:
                 self._toggle(t)
             elif req == "recentre" and self.state is State.ACTIVE:
                 self._recentre()
+            elif req == "click" and self.state is State.ACTIVE and self.cfg.click.key_click:
+                self._key_click = True
 
         face = camera_ok and self._usable(sample)
 
         # Eyes-closed gesture: works in every state, and is the only thing that works while paused.
         # A step without a new frame carries no information, and a single frame below the
         # threshold (or a short tracking dropout) does not restart the count.
+        # A wink in progress is not "both eyes closed", even if the other eye half closes with it.
+        winking = any(sw.on or sw.rising for sw in self._switches.values())
         both_closed = (
             face
+            and not winking
             and sample is not None
             and sample.blink_left >= sc.eyes_closed_score
             and sample.blink_right >= sc.eyes_closed_score
@@ -210,12 +257,20 @@ class Controller:
 
         if not face or sample is None:
             return
-        if self._closed_since is not None and t - self._closed_since >= sc.eyes_closed_freeze_s:
-            self.aim.reset()  # eyes closed: do not move, and start fresh when they open
-            return
-        dx, dy = self.aim.update(t, sample.yaw, sample.pitch)
         if self._expected is None:
             self._expected = pos
+        if self._closed_since is not None and t - self._closed_since >= sc.eyes_closed_freeze_s:
+            self.aim.reset()  # eyes closed: do not move, and start fresh when they open
+            for sw in self._switches.values():
+                sw.reset()  # and a long closure of both eyes is never a wink
+            return
+        if self._gestures(t, sample):
+            self.aim.reset()  # held still during a gesture; start fresh afterwards
+            return
+        dx, dy = self.aim.update(t, sample.yaw, sample.pitch)
+        self._history.append((t, self._expected))
+        while self._history and t - self._history[0][0] > 2.0:
+            self._history.popleft()
         if dx == 0.0 and dy == 0.0:
             return
         fx = self._expected[0] + self._frac[0] + dx
@@ -229,6 +284,78 @@ class Controller:
             self._prev_expected, self._expected = self._expected, (ix, iy)
         else:
             self._last_admin_poll = -math.inf  # refused: find out why on the next step
+
+    # ---- clicks ------------------------------------------------------------------------
+
+    def _pos_before(self, t0: float) -> tuple[int, int]:
+        """Where the cursor was at time `t0` (the newest known position not later than it)."""
+        assert self._expected is not None
+        best = self._history[0][1] if self._history else self._expected
+        for ht, hp in self._history:
+            if ht > t0:
+                break
+            best = hp
+        return best
+
+    def _place(self, pos: tuple[int, int]) -> None:
+        if pos != self._expected and self.adapter.move_to(*pos):
+            self._prev_expected, self._expected = self._expected, pos
+            self._frac = (0.0, 0.0)
+
+    def _emit(self, kind: str, t: float) -> None:
+        if self._on_event and self._expected is not None:
+            self._on_event(kind, t, self._expected)
+
+    def _click(self, button: Button, pos: tuple[int, int], t: float, kind: str) -> None:
+        self._place(pos)
+        if self.press(button):
+            self.release(button)
+            self._last_click_pos = pos
+            self._emit(kind, t)
+
+    def _do(self, button: Button, action: Action, t: float) -> None:
+        pos = self._press_pos.get(button, self._expected)
+        assert pos is not None
+        if action.act is Act.CLICK:
+            self._click(button, pos, t, f"{button.value} click")
+        elif action.act is Act.CLICK_SAME_PLACE:
+            self._click(button, self._last_click_pos or pos, t, "double click")
+        elif action.act is Act.GRAB:
+            self._place(pos)
+            if self.press(button):
+                self._emit("grab", t)
+            else:
+                self._machines[button].reset()
+        elif action.act is Act.DROP:
+            self._place(pos)
+            self.release(button)
+            self._emit("drop", t)
+
+    def _gestures(self, t: float, sample: FaceSample) -> bool:
+        """Run the click logic for this frame. True means: hold the cursor still."""
+        assert self._expected is not None
+        hold = False
+        for button, sw in self._switches.items():
+            ev = sw.update(t, signal(self._sources[button], sample))
+            if ev == "down":
+                # Back to where the user was aiming before the gesture disturbed the head.
+                self._press_pos[button] = self._pos_before(sw.onset_t - sw.cfg.lookback_s)
+                self._place(self._press_pos[button])
+            elif ev == "up":
+                self._settle_until = t + self.cfg.click.settle_s
+            action = self._machines[button].step(t, ev, sw.onset_t)
+            if action:
+                self._do(button, action, t)
+            hold = hold or sw.on
+        hold = hold or t < self._settle_until
+        if self._key_click:
+            self._key_click = False
+            self._click(Button.LEFT, self._expected, t, "left click (key)")
+        if not hold:
+            for button, dwell in self._dwell.items():
+                if dwell.update(t, self._expected):
+                    self._click(button, self._expected, t, f"{button.value} click (dwell)")
+        return hold
 
     def _recentre(self) -> None:
         """Cursor to the middle of the primary display, and the current head pose becomes neutral."""

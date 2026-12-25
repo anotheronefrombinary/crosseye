@@ -1,0 +1,269 @@
+"""Clicks through the controller with a fake OS adapter. No real mouse is touched."""
+
+import dataclasses
+
+import pytest
+
+from eyemouse.config import ClickConfig, Config
+from eyemouse.core.controller import Controller
+from eyemouse.core.head_aim import make_aim
+from eyemouse.core.types import Button, FaceSample, State
+from tests.fakes import FakeAdapter
+
+L, R = Button.LEFT, Button.RIGHT
+
+
+class Rig:
+    def __init__(self, left="wink_left", right="wink_right", fps=30, **click):
+        cfg = Config(click=ClickConfig(left=left, right=right, **click))
+        self.ad = FakeAdapter()
+        self.events: list[str] = []
+        self.event_pos: list[tuple[int, int]] = []
+        self.c = Controller(
+            cfg,
+            make_aim(cfg.aim),
+            self.ad,
+            on_event=lambda k, t, p: (self.events.append(k), self.event_pos.append(p)),
+        )
+        self.fps = fps
+        self.t = 0.0
+        self.yaw = 0.0
+        self.c.request_toggle()
+        self.go(0.3)
+
+    def go(self, seconds, left=0.0, right=0.0, yaw_rate=0.0, face=True, mouth=0.0, sample=True):
+        for _ in range(round(seconds * self.fps)):
+            self.yaw += yaw_rate / self.fps
+            s = FaceSample(self.t, face, self.yaw, 0.0, 0.0, left, right, mouth) if sample else None
+            self.c.step(self.t, s, True)
+            self.t += 1 / self.fps
+
+    @property
+    def buttons(self):
+        return [(c[1], c[2]) for c in self.ad.calls if c[0] == "button"]
+
+
+CLICK_L = [(L, True), (L, False)]
+
+
+def test_normal_blink_does_not_click():
+    r = Rig()
+    r.go(0.2, left=0.78, right=0.76)
+    r.go(0.5)
+    assert r.buttons == []
+
+
+def test_slow_blink_does_not_click():
+    r = Rig()
+    r.go(0.6, left=0.8, right=0.78)
+    r.go(0.5)
+    assert r.buttons == []
+
+
+def test_blink_where_one_eye_leads_by_a_frame_does_not_click():
+    r = Rig()
+    r.go(1 / 30, left=0.5, right=0.2)
+    r.go(0.2, left=0.8, right=0.78)
+    r.go(1 / 30, left=0.2, right=0.5)
+    r.go(0.5)
+    assert r.buttons == []
+
+
+def test_left_wink_clicks_left_when_it_ends():
+    r = Rig()
+    r.go(0.3, left=0.7, right=0.1)
+    assert r.buttons == []  # nothing until the wink ends
+    r.go(0.1)
+    assert r.buttons == CLICK_L and r.events == ["left click"]
+
+
+def test_right_wink_clicks_right():
+    r = Rig()
+    r.go(0.3, left=0.1, right=0.7)
+    r.go(0.1)
+    assert r.buttons == [(R, True), (R, False)]
+
+
+def test_wink_with_partly_closed_second_eye_still_clicks():
+    # This user's winks: the other eye closes about halfway too.
+    r = Rig()
+    r.go(0.3, left=0.7, right=0.45)
+    r.go(0.1)
+    assert r.buttons == CLICK_L
+
+
+@pytest.mark.parametrize("fps", [15, 60])
+def test_wink_clicks_once_at_15_and_60_fps(fps):
+    r = Rig(fps=fps)
+    r.go(0.3, left=0.7, right=0.1)
+    r.go(0.3)
+    assert r.buttons == CLICK_L
+
+
+def test_wink_clicks_despite_dropped_frames():
+    r = Rig()
+    r.go(0.1, left=0.7, right=0.1)
+    r.go(0.1, sample=False)  # the camera stalled: no information
+    r.go(0.1, left=0.7, right=0.1)
+    r.go(0.2)
+    assert r.buttons == CLICK_L
+
+
+def test_click_lands_where_the_cursor_was_before_the_wink_began():
+    r = Rig()
+    r.go(1.0, yaw_rate=-6.0)  # aim somewhere
+    r.go(0.5)  # hold still on the target
+    aimed = r.ad.pos
+    r.go(0.3, left=0.7, right=0.1, yaw_rate=-8.0)  # the wink drags the head along
+    r.go(0.1)
+    assert r.event_pos == [aimed]
+    assert r.ad.pos == aimed
+
+
+def test_cursor_is_held_still_during_a_wink_and_shortly_after():
+    r = Rig()
+    r.go(0.5)
+    r.go(0.1, left=0.7, right=0.1)  # wink confirmed
+    held = r.ad.pos
+    r.go(0.2, left=0.7, right=0.1, yaw_rate=-20.0)
+    r.go(0.15, yaw_rate=-20.0)  # settling time after the wink
+    assert r.ad.pos == held
+    r.go(0.5, yaw_rate=-20.0)
+    assert r.ad.pos[0] > held[0]
+
+
+def test_our_own_click_does_not_look_like_the_physical_mouse():
+    r = Rig()
+    r.go(1.0, yaw_rate=-10.0)
+    r.go(0.3, left=0.7, right=0.1, yaw_rate=-10.0)
+    r.go(0.5)
+    assert r.c.state is State.ACTIVE
+
+
+def test_double_wink_sends_both_clicks_at_the_same_place():
+    r = Rig()
+    r.go(0.5)
+    r.go(0.2, left=0.7, right=0.1)
+    r.go(0.15, yaw_rate=-5.0)
+    r.go(0.2, left=0.7, right=0.1)
+    r.go(0.1)
+    assert r.buttons == CLICK_L * 2
+    assert r.events == ["left click", "double click"]
+    assert r.event_pos[0] == r.event_pos[1]
+
+
+def test_long_wink_grabs_without_clicking_and_the_next_wink_drops():
+    r = Rig()
+    r.go(0.5)
+    r.go(1.0, left=0.7, right=0.1)
+    assert r.buttons == [(L, True)] and r.c.held == {L}
+    r.go(0.3)
+    start = r.ad.pos
+    r.go(1.0, yaw_rate=-8.0)  # drag
+    assert r.ad.pos[0] > start[0] and r.c.held == {L}
+    r.go(0.5)
+    dropped_at = r.ad.pos
+    r.go(0.3, left=0.7, right=0.1)
+    r.go(0.3)
+    assert r.buttons == [(L, True), (L, False)]
+    assert r.events == ["grab", "drop"] and r.event_pos[1] == dropped_at
+
+
+def test_face_lost_during_a_drag_releases_the_button():
+    r = Rig()
+    r.go(1.0, left=0.7, right=0.1)
+    r.go(0.3)
+    assert r.c.held == {L}
+    r.go(0.5, face=False)
+    assert r.c.state is State.FACE_LOST and r.c.held == set()
+    assert r.buttons == [(L, True), (L, False)]
+    r.go(1.0)  # face back: the old drag is gone and nothing clicks
+    r.go(0.3, left=0.7, right=0.1)
+    r.go(0.2)
+    assert r.buttons[2:] == CLICK_L
+
+
+def test_physical_mouse_during_a_drag_releases_the_button():
+    r = Rig()
+    r.go(1.0, left=0.7, right=0.1)
+    r.go(0.3)
+    r.ad.physical = True
+    r.go(0.1)
+    assert r.c.state is State.MOUSE_OVERRIDE and r.c.held == set()
+
+
+def test_pause_gesture_sends_no_click_and_no_drag():
+    r = Rig()
+    r.go(2.5, left=0.8, right=0.78)
+    assert r.c.state is State.PAUSED
+    r.go(0.5)
+    assert r.buttons == []
+
+
+def test_uneven_closing_of_both_eyes_that_starts_together_is_not_a_wink():
+    # Both eyes shut; after half a second one relaxes a little. Still a closure, not a wink.
+    r = Rig()
+    r.go(0.5, left=0.8, right=0.78)
+    r.go(1.8, left=0.8, right=0.6)
+    assert r.c.state is State.PAUSED and r.buttons == []
+
+
+def test_no_click_while_paused():
+    r = Rig()
+    r.c.request_toggle()
+    r.go(0.2)
+    assert r.c.state is State.PAUSED
+    n = len(r.ad.calls)
+    r.go(0.3, left=0.7, right=0.1)
+    r.go(0.3)
+    r.c.request_click()
+    r.go(0.2)
+    assert len(r.ad.calls) == n
+
+
+def test_mirrored_setup_can_swap_the_eyes_by_remapping():
+    r = Rig(left="wink_right", right="wink_left")
+    r.go(0.3, left=0.1, right=0.7)
+    r.go(0.1)
+    assert r.buttons == CLICK_L
+
+
+def test_mouth_as_the_click_gesture():
+    r = Rig(left="mouth", right="none")
+    r.go(0.3, mouth=0.6)
+    r.go(0.1)
+    assert r.buttons == CLICK_L
+    r.go(0.5, left=0.7, right=0.1)  # winks do nothing in this setup
+    r.go(0.3)
+    assert r.buttons == CLICK_L
+
+
+def test_keyboard_key_clicks_at_the_cursor():
+    r = Rig(left="none", right="none")
+    r.go(1.0, yaw_rate=-5.0)
+    r.c.request_click()
+    r.go(0.1)
+    assert r.buttons == CLICK_L
+    assert abs(r.event_pos[0][0] - r.ad.pos[0]) <= 2  # the filter may still add a pixel afterwards
+
+
+def test_dwell_clicks_once_after_the_cursor_rests():
+    r = Rig(left="dwell", right="none")
+    r.go(2.0)
+    assert r.buttons == []  # the cursor has not been moved yet
+    r.go(0.5, yaw_rate=-10.0)
+    r.go(1.5)
+    assert r.buttons == CLICK_L
+    r.go(3.0)
+    assert r.buttons == CLICK_L
+
+
+def test_no_click_source_means_no_clicks():
+    r = Rig(left="none", right="none")
+    r.go(0.3, left=0.7, right=0.1)
+    r.go(0.3)
+    assert r.buttons == []
+
+
+def test_default_config_has_clicks_off():
+    assert dataclasses.asdict(Config().click)["left"] == "none"

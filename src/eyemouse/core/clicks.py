@@ -1,0 +1,84 @@
+"""One state machine that turns a switch (a wink or another gesture) into clicks and drags.
+
+Rules (docs/brief.md):
+- A short press sends one click when it ends. It never waits to see whether another follows.
+- A second short press that ends within the double-click time is sent at the same position
+  as the first, so the operating system sees a double click.
+- A press held past the long-press time grabs (drag) and sends no click.
+- While dragging, the next press drops.
+Pure: it is told the time and the switch events and returns what to do.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from enum import Enum
+
+
+class Act(Enum):
+    CLICK = "click"
+    CLICK_SAME_PLACE = "second click of a double click"
+    GRAB = "grab"
+    DROP = "drop"
+
+
+@dataclass(frozen=True)
+class Action:
+    act: Act
+    onset_t: float  # when the gesture that caused it began
+
+
+class ClickMachine:
+    def __init__(self, long_press_s: float, double_click_s: float, allow_drag: bool = True) -> None:
+        self.long_press_s = long_press_s
+        self.double_click_s = double_click_s
+        self.allow_drag = allow_drag
+        self.dragging = False
+        self._down_t: float | None = None  # onset of the press in progress
+        self._grabbed_by_this_press = False
+        self._swallow_up = False
+        self._last_click_t = -math.inf
+        self._last_was_second = False
+
+    def reset(self) -> None:
+        """Forget everything (control stopped). The caller releases the button."""
+        self.dragging = False
+        self._down_t = None
+        self._grabbed_by_this_press = False
+        self._swallow_up = False
+        self._last_click_t = -math.inf
+
+    def step(self, t: float, event: str | None, onset_t: float) -> Action | None:
+        """`event` is "down", "up" or None for this frame. At most one action comes back."""
+        if event == "down":
+            if self.dragging:
+                self.dragging = False
+                self._swallow_up = True  # the press that drops must not also click
+                return Action(Act.DROP, onset_t)
+            self._down_t = onset_t
+            self._grabbed_by_this_press = False
+            return None
+        if event == "up":
+            if self._swallow_up:
+                self._swallow_up = False
+                return None
+            if self._down_t is None:
+                return None
+            down_t, self._down_t = self._down_t, None
+            if self._grabbed_by_this_press:
+                return None  # the long press already grabbed; the drag continues
+            second = t - self._last_click_t <= self.double_click_s and not self._last_was_second
+            self._last_click_t = t
+            self._last_was_second = second
+            return Action(Act.CLICK_SAME_PLACE if second else Act.CLICK, down_t)
+        if (
+            self.allow_drag
+            and self._down_t is not None
+            and not self._grabbed_by_this_press
+            and t - self._down_t >= self.long_press_s
+        ):
+            self._grabbed_by_this_press = True
+            self.dragging = True
+            return Action(Act.GRAB, self._down_t)
+        return None
