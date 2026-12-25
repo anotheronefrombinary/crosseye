@@ -36,6 +36,14 @@ All M0 numbers are in `docs/m0-report.md`. Headlines: gaze p90 2.15 cm after cal
 - Head-only benchmark, latency from frame to cursor, 30-minute run.
 - Frame rate in poor light with Media Foundation.
 
+## M1: user's first live session (2026-12-25)
+
+Confirmed by the user: head moves the cursor "well", including onto the second display without a false takeover; pause hotkey; eyes-closed pause; physical mouse takes over and control resumes; covering the camera ("works I think"); both watchdog tests released the real button.
+
+Reported problems, cause not yet found: tracking is "lost sometimes"; the head-to-screen relation drifts, and the user re-aligned by pushing the cursor against a screen edge.
+
+Not done: 5 minutes per aim mode ("can't do", reason not given); benchmark ("can't run", error not given; it starts from the agent's shell). Not reported: administrator window, packaged build, timing numbers, keyboard-look test, glasses and lighting.
+
 ## Open problems
 
 - Atlas, the user's global execution workflow, fails its precondition check on this machine. Work is done directly.
