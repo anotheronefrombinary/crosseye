@@ -6,14 +6,14 @@ Updated 2026-12-25.
 
 **M2, clicks: first live test failed because of calibration; fixed; waiting for the user's second test.**
 
-First live session (2026-12-25): calibration rejected every gesture and chose dwell, so only dwell clicks were ever sent (they do work: about 80 real clicks, none caused a takeover). Causes and fixes are in `docs/decisions.md` ("first live M2 session"). The user's saved recording now gives left wink and right wink as usable; the profile has NOT been rewritten yet, the user does that with step 1 below.
+First live session (2026-12-25): calibration rejected every gesture and chose dwell, so only dwell clicks were ever sent (they do work: about 80 real clicks, none caused a takeover). Causes and fixes are in `docs/decisions.md` ("first live M2 session"). In that calibration the user held every wink until the second beep, so they were drags, not clicks; the saved recording cannot set up click gestures. A fresh calibration with quick winks is needed (step 1 below). The profile on disk still says dwell until then.
 
 No wink click has been made on the real mouse yet.
 
-Verified by the agent, without camera or real mouse: 121 fast tests, lint and types clean, calibration re-run on the user's recording and the click logic replayed on the M0 recording.
+Verified by the agent, without camera or real mouse: 123 fast tests, lint and types clean, calibration re-run on the user's recording and the click logic replayed on the M0 recording.
 
 User's next script:
-1. `uv run eyemouse calibrate --from reports/calibration-20261225-231922.npz`
+1. `uv run eyemouse calibrate` (fresh; quick winks, do not hold)
 2. `uv run eyemouse benchmark --log --note "wink test"`
 3. `uv run eyemouse run --log` (Notepad: click, double click, right click, drag; one click on the second display; look at the keyboard and back; then read for a few minutes)
 

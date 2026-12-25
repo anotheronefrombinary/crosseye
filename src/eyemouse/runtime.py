@@ -19,7 +19,7 @@ from eyemouse.capture import Camera
 from eyemouse.config import Config
 from eyemouse.core.controller import Controller
 from eyemouse.core.head_aim import make_aim
-from eyemouse.core.types import FaceSample, State
+from eyemouse.core.types import Button, FaceSample, State
 from eyemouse.tracking import FaceTracker
 from eyemouse.watchdog import WatchdogClient
 
@@ -59,6 +59,9 @@ class Runtime:
         self._t0 = time.perf_counter()
         self._stamp = time.strftime("%Y%m%d-%H%M%S")
         self.session_log: Path | None = None  # opt-in: a folder to keep the session file in
+        # With the session log on: one row of numbers per frame (scores, head pose, state, cursor).
+        self._frames: list[tuple[float, ...]] = []
+        self._frames_saved_t = 0.0
         self.controller = Controller(
             cfg,
             make_aim(cfg.aim),
@@ -160,6 +163,8 @@ class Runtime:
                         f"cursor={self.adapter.cursor_pos()}"
                     )
                 self.controller.step(t, sample, camera_ok=True)
+                if self.session_log is not None:
+                    self._record_frame(t, sample)
                 self.latency_ms.append((time.perf_counter() - t) * 1000)
                 if last_t is not None:
                     self.frame_dt_ms.append((t - last_t) * 1000)
@@ -167,7 +172,37 @@ class Runtime:
         finally:
             self.shutdown()
 
+    FRAME_COLUMNS = (
+        "s", "face", "yaw", "pitch", "blink_left", "blink_right", "jaw_open", "brow_up",
+        "state", "gestures_count", "left_held", "cursor_x", "cursor_y",
+    )  # fmt: skip
+
+    def _record_frame(self, t: float, s: FaceSample) -> None:
+        c = self.controller
+        x, y = self.adapter.cursor_pos()
+        self._frames.append(
+            (t - self._t0, s.face, s.yaw, s.pitch, s.blink_left, s.blink_right, s.jaw_open, s.brow_up,
+             list(State).index(c.state), c.gesture_trusted, Button.LEFT in c.held, x, y)
+        )  # fmt: skip
+        if t - self._frames_saved_t >= 20.0:
+            self._frames_saved_t = t
+            self.write_frames()
+
+    def write_frames(self) -> None:
+        """The opt-in numeric log: scores and angles per frame. Never images."""
+        if self.session_log is None or not self._frames:
+            return
+        with contextlib.suppress(OSError):
+            self.session_log.mkdir(exist_ok=True)
+            np.savez_compressed(
+                self.session_log / f"session-{self._stamp}-frames.npz",
+                columns=np.array(self.FRAME_COLUMNS),
+                states=np.array([st.value for st in State]),
+                frames=np.array(self._frames, dtype=np.float64),
+            )
+
     def shutdown(self) -> None:
+        self.write_frames()
         self.controller.release_all()
         self.watchdog.close()
         self.camera.stop()
@@ -193,6 +228,11 @@ class Runtime:
                 "left": cc.left,
                 "right": cc.right,
                 "channels": {k: dataclasses.asdict(v) for k, v in cc.channels.items()},
+            },
+            "gestures_ignored_head_turned_away_or_face_just_found": self.controller.gestures_ignored,
+            "gestures_count_within_deg_of": {
+                "yaw": [cc.rest_yaw_deg, cc.pose_yaw_deg],
+                "pitch": [cc.rest_pitch_deg, cc.pose_pitch_deg],
             },
             "stats": self.stats(),
             "events": self.events,

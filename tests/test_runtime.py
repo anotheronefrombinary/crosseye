@@ -76,3 +76,20 @@ def test_session_file_holds_events_and_numbers_only(tmp_path):
     assert [e["to"] for e in body["events"] if e["event"] == "state"][:2] == ["active", "face lost"]
     assert body["events"][1]["why"] == "no face found in the picture"
     assert body["click"]["left"] == "none"
+
+
+def test_opt_in_frame_log_is_numbers_only_and_off_by_default(tmp_path):
+    import numpy as np
+
+    rt, _, _ = make_runtime()
+    rt.run(seconds=0.5)
+    assert list(tmp_path.iterdir()) == []  # nothing is kept unless asked for
+
+    rt, _, _ = make_runtime()
+    rt.session_log = tmp_path
+    rt.run(seconds=1.0)
+    files = sorted(p.name for p in tmp_path.iterdir())
+    assert len(files) == 1 and files[0].endswith("-frames.npz")
+    with np.load(tmp_path / files[0], allow_pickle=False) as d:
+        assert d["frames"].ndim == 2 and d["frames"].shape[1] == len(d["columns"]) == 13
+        assert d["frames"].dtype == np.float64  # scores and angles, never pictures

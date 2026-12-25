@@ -8,7 +8,7 @@ from eyemouse.profile import apply_profile
 FPS = 30
 
 
-def synthetic(wink_left_other=0.1, wink_right_other=0.1, talk_jaw=0.25, seed=0):
+def synthetic(wink_left_other=0.1, wink_right_other=0.1, talk_jaw=0.25, seed=0, hold_s=0.5):
     """A person with clean gestures by default. `*_other` is how far the other eye closes in a wink."""
     rng = np.random.default_rng(seed)
     rows = []
@@ -17,7 +17,7 @@ def synthetic(wink_left_other=0.1, wink_right_other=0.1, talk_jaw=0.25, seed=0):
         for k in range(ph.trials):
             n = round((ph.cue_s + ph.relax_s) * FPS)
             for i in range(n):
-                on = 0.3 * FPS <= i < 0.8 * FPS
+                on = 0.3 * FPS <= i < (0.3 + hold_s) * FPS
                 bl = br = jaw = brow = 0.0
                 if ph.name == "natural":
                     jaw = talk_jaw * abs(np.sin(i / 7))
@@ -148,3 +148,13 @@ def test_recording_runs_every_phase_hands_free_and_can_be_aborted():
     assert set(rec["phase"].tolist()) == {p.name for p in PHASES}
     assert len(beeps) > 40
     assert record(lambda: None, lambda *_: False, lambda f, d: None, clock=tick) is None
+
+
+def test_winks_held_until_the_cue_ends_are_drags_and_are_not_called_reliable():
+    # First live calibration: the user held every wink about 1.5 s. Each became a grab or a
+    # drop, none a click, and the report still said "9 of 10".
+    r = analyse(synthetic(hold_s=1.4))
+    g = r["gestures"]["wink_left"]
+    assert g["detected"] == 0 and g["held_so_long_it_became_a_drag"] >= 9
+    assert not g["usable"] and "drag" in g["why_not"]
+    assert r["chosen"]["left"] != "wink_left"

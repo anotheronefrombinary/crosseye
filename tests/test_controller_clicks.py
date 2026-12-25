@@ -313,6 +313,7 @@ def test_uneven_eyes_while_looking_at_the_keyboard_do_not_click():
     r.go(1.0, left=0.65, right=0.2, pitch=28.0)  # measured on a real recording, no wink involved
     r.go(0.5)
     assert r.buttons == [] and r.c.state is State.ACTIVE
+    assert r.c.gestures_ignored == 1  # counted once, for the log
 
 
 def test_uneven_eyes_right_after_the_face_is_found_again_do_not_click():

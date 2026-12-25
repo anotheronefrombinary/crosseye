@@ -35,17 +35,18 @@ class Phase:
     trials: int
     cue_s: float  # the instruction is shown and the gesture is expected
     relax_s: float
+    end_beep: bool = False  # only where the user must wait for it; elsewhere it invites holding the gesture
 
 
 PHASES = (
     Phase("natural", "Behave normally: look around the screen, read this aloud, smile,\n"
           "look up at the ceiling, look down at the keyboard, yawn.", 1, 45.0, 0.0),
     Phase("blink", "Blink once, normally", 8, 1.2, 1.3),
-    Phase("closed", "Close BOTH eyes. Open them at the second beep.", 3, 3.0, 2.0),
-    Phase("wink_left", "Wink your LEFT eye quickly, like a click", 10, 1.5, 1.5),
-    Phase("wink_right", "Wink your RIGHT eye quickly, like a click", 10, 1.5, 1.5),
-    Phase("mouth", "Open your mouth, then close it", 8, 1.5, 1.5),
-    Phase("brow", "Raise your eyebrows, then relax", 8, 1.5, 1.5),
+    Phase("closed", "Close BOTH eyes. Open them at the second beep.", 3, 3.0, 2.0, True),
+    Phase("wink_left", "Wink your LEFT eye once, quickly.\nDo not hold it.", 10, 1.0, 2.0),
+    Phase("wink_right", "Wink your RIGHT eye once, quickly.\nDo not hold it.", 10, 1.0, 2.0),
+    Phase("mouth", "Open your mouth and close it at once", 8, 1.0, 2.0),
+    Phase("brow", "Raise your eyebrows and relax at once", 8, 1.0, 2.0),
 )  # fmt: skip
 GESTURES = ("wink_left", "wink_right", "mouth", "brow")
 MIN_DETECTION = 0.9
@@ -147,17 +148,20 @@ class _NoMouse:
         return False
 
 
-def _replay(rec: dict[str, Arr], gesture: str, ch: ChannelConfig, cfg: Config) -> Arr:
+def _replay(rec: dict[str, Arr], gesture: str, ch: ChannelConfig, cfg: Config) -> tuple[Arr, Arr]:
     """Run the whole recording through the real controller with `gesture` as the left click.
-    Returns the frame index of every action it would have taken."""
+    Returns the frame index of every action it would have taken, and whether each was a click
+    (as opposed to the grab or drop of a drag, which is what a held gesture produces)."""
     channels = {**cfg.click.channels, gesture: ch}
     click = dataclasses.replace(cfg.click, left=gesture, right="none", channels=channels)
     cfg = dataclasses.replace(cfg, click=click)
     at: list[int] = []
+    is_click: list[bool] = []
     frame = {"i": 0}
 
     def on_event(kind: str, _t: float, _pos: tuple[int, int]) -> None:
-        at.append(frame["i"])  # click, grab or drop: each is the gesture being acted on
+        at.append(frame["i"])
+        is_click.append("click" in kind)
 
     c = Controller(cfg, make_aim(cfg.aim), _NoMouse(), on_event=on_event)
     c.request_toggle()
@@ -166,7 +170,7 @@ def _replay(rec: dict[str, Arr], gesture: str, ch: ChannelConfig, cfg: Config) -
         c.step(sample.t, sample, True)
         if c.state is State.PAUSED:  # the both-eyes-closed trials pause it; carry on
             c.request_toggle()
-    return np.array(at, dtype=int)
+    return np.array(at, dtype=int), np.array(is_click, dtype=bool)
 
 
 def analyse(rec: dict[str, Arr], cfg: Config | None = None) -> dict[str, Any]:
@@ -203,8 +207,10 @@ def analyse(rec: dict[str, Arr], cfg: Config | None = None) -> dict[str, Any]:
             on = (on + levels[0]) / 2
         on = round(on, 4)
         ch = ChannelConfig(on=on, off=round(on / 2, 4), hold_s=base.hold_s, lookback_s=base.lookback_s)
-        fired = _replay(rec, g, ch, cfg)  # the full click logic, not the bare threshold
-        detected = sum(bool(np.isin(fired, i).any()) for i in pos)
+        fired, is_click = _replay(rec, g, ch, cfg)  # the full click logic, not the bare threshold
+        clicks, drags = fired[is_click], fired[~is_click]
+        detected = sum(bool(np.isin(clicks, i).any()) for i in pos)
+        held = sum(bool(np.isin(drags, i).any()) and not np.isin(clicks, i).any() for i in pos)
         false = sum(int(np.isin(fired, i).sum()) for _, i in neg)
         head = [float(max(np.ptp(rec["yaw"][i]), np.ptp(rec["pitch"][i]))) for i in pos]
         rate = detected / len(pos)
@@ -216,11 +222,17 @@ def analyse(rec: dict[str, Arr], cfg: Config | None = None) -> dict[str, Any]:
                 f"cannot be told apart: you reached {worst:.2f} without meaning to (during "
                 f"'{worst_phase}'), and your weakest deliberate one was {levels[0]:.2f}"
             )
+        elif not usable and held > len(pos) - detected - held:
+            why = (
+                f"{held} of {len(pos)} were held longer than {cfg.click.long_press_s} s, which is a drag, "
+                f"not a click; only {detected} were short enough to click"
+            )
         elif not usable:
-            why = f"detected {detected} of {len(pos)}, fired {false} times during other behaviour"
+            why = f"clicked on {detected} of {len(pos)}, fired {false} times during other behaviour"
         gestures[g] = {
             "trials": len(pos),
             "detected": detected,
+            "held_so_long_it_became_a_drag": held,
             "detection_rate": round(rate, 3),
             "false_activations_in_everything_else": false,
             "everything_else_segments": len(neg),
@@ -324,7 +336,8 @@ def record(
             if not run(ph.cue_s, title, ph.text + count, True, ph.name, k):
                 return None
             if ph.relax_s:
-                beep(440, 80)
+                if ph.end_beep:
+                    beep(440, 80)
                 if not run(ph.relax_s, title, "relax", False, ph.name, k):
                     return None
     cols: list[Any] = list(zip(*rows, strict=True)) if rows else [[] for _ in range(10)]
@@ -358,7 +371,7 @@ def how_to_click(result: dict[str, Any]) -> str:
     lines = []
     for g, v in result["gestures"].items():
         if v.get("usable"):
-            lines.append(f"  {NAMES[g]}: reliable ({v['detected']} of {v['trials']}, no false ones)")
+            lines.append(f"  {NAMES[g]}: reliable ({v['detected']} of {v['trials']} clicked, no false ones)")
         else:
             lines.append(f"  {NAMES[g]}: not reliable. {v.get('why_not') or v.get('why', '')}")
     if left == "none":
@@ -370,6 +383,7 @@ def how_to_click(result: dict[str, Any]) -> str:
         )
         lines.append(f"Right click: {NAMES[right]}." if right != "none" else "Right click: none.")
         lines.append("Gestures are ignored while your head is turned far away from the screen.")
+        lines.append("Stuck in a drag? Make the left-click gesture once more, or press Ctrl+Alt+P.")
     return "\n".join(lines)
 
 

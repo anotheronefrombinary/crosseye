@@ -177,15 +177,21 @@ Changes:
 - `Trust` (in `core/gestures.py`, used by the controller, so calibration's replay inherits it): gestures count only when the face has been tracked for 0.5 s without a break and the head is within 20 degrees of yaw and 15 of pitch from the resting pose. The resting pose is measured in calibration and saved in the profile. A gesture in progress when trust is lost is dropped without a click; a drag under way keeps holding. Gate chosen from a sweep on the recording: no gate 0.63, 25/20 degrees 0.21 and 0.29, 20/15 degrees 0.14 and 0.11 (highest unintended left and right level). A head-speed gate did nothing.
 - `EyeBias` removed. Compared on both recordings (current, median re-learn, rolling median, quiet-frame average, none): none separates best on the new recording (left weakest 0.365 against 0.176 unintended; right 0.163 against 0.107) and is no worse on the M0 one (17 and 19 of 20, 0 false, was 17 and 20). The offset it corrected (0.03 to 0.04) only mattered at the uncalibrated default threshold of 0.07.
 - A gesture whose threshold cannot sit below the user's weakest deliberate one is reported as "cannot be told apart", with both numbers.
-- Nothing usable now means gesture clicks off (keyboard key still works), not dwell. Dwell while reading cannot meet 1 accidental click per 10 minutes (6 wrong in 27 targets measured). It stays available with `--left-click dwell`. This changes what the user experiences; the user was told.
+- Nothing usable now means gesture clicks off (keyboard key still works), not dwell. Dwell while reading cannot meet 1 accidental click per 10 minutes (6 wrong in 27 targets measured). It stays available with `--left-click dwell`. This changes what the user experiences; the user is told and asked in the handover.
 - `calibrate --from FILE` re-uses a saved recording. Calibration ends with plain words on how to click.
 - Switching on discards mouse movement from before (seen twice: active then "physical mouse in use" within 3 to 8 ms).
 - Mouth and eyebrows are not rescued by rewording the prompt: this user reaches 0.66 (yawn) against a weakest deliberate 0.60, and 0.96 against 0.92. They are real false-click sources for this person.
 
-Result on the user's recording after the changes (best case, same data as tuning): left wink 9 of 10 trials, right 10 of 10, 0 false in 52 other segments; thresholds 0.296 and 0.151. The one missed trial is an early wink that began in the previous trial's rest and acted as the drop of a drag.
+Result on the user's recording after the gate and the bias removal: thresholds 0.296 (left) and 0.151 (right), 0 false actions in 52 other segments. But see the next point: none of the left winks was a click.
+
+Second finding, after review: the user held every wink until the second beep (above threshold from about 0.2 s to 1.6 s after the cue; the step before says "open them at the second beep"). Held past 0.8 s, each left wink was a grab or a drop. Counting "any action" as detected hid that: "9 of 10" contained 0 clicks. The M0 recording (quick winks) replayed at these thresholds gives 0 of 20 left clicks and 10 of 20 right: this user's quick winks are much weaker than held ones.
+- Calibration now counts clicks only; held trials are reported as "held longer than 0.8 s, which is a drag". On the saved recording both winks now come out not usable, so `--from` on it turns gesture clicks off. A fresh calibration is needed.
+- Gesture cues are 1.0 s with no second beep (the beep stays for the both-eyes-closed step) and say "once, quickly. Do not hold it."
+- The 0.8 s drag limit and the thresholds were not moved to make it pass.
+- `--log` now also writes `reports/session-<stamp>-frames.npz`: per frame the scores, head pose, state, whether gestures counted, left button held, cursor. Numbers only, opt-in (the brief allows this). The session file counts gestures ignored by the pose and face limit. Reason: two predictions from replays have failed live; the next session must leave data.
 
 Open:
-- The user held every calibration wink for the whole 1.5 s cue, so each left wink was a grab or a drop, not a click. Short winks from this user: not measured. Prompt now says "quickly, like a click".
+- Quick winks at thresholds set from quick winks: not measured. They may turn out too weak to separate (M0: weakest 0.06, median 0.18, against 0.14 to 0.18 unintended today).
 - The right wink has a thin margin (0.163 against 0.107).
 - Only 40% of the "natural" step survives the pose limit, so the accidental-click rate must come from the reading test.
 - One session shows active then paused within 8 ms after the hotkey. Cause not found.

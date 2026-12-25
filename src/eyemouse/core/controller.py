@@ -72,6 +72,9 @@ class Controller:
             b: Dwell(cc.dwell_s, cc.dwell_radius_px) for b, src in self._sources.items() if src == "dwell"
         }
         self._trust = Trust(cc)
+        self.gesture_trusted = False  # for the opt-in numeric log
+        self.gestures_ignored = 0  # gestures that came while the face scores could not be believed
+        self._ignoring: set[Button] = set()
         self._history: deque[tuple[float, tuple[int, int]]] = deque()
         self._press_pos: dict[Button, tuple[int, int]] = {}
         self._last_click_pos: tuple[int, int] | None = None
@@ -364,9 +367,14 @@ class Controller:
         """Run the click logic for this frame. True means: hold the cursor still."""
         assert self._expected is not None
         hold = False
-        trusted = self._trust.update(t, sample)
+        trusted = self.gesture_trusted = self._trust.update(t, sample)
         for button, sw in self._switches.items():
             if not trusted:
+                if signal(self._sources[button], sample) < sw.cfg.on:
+                    self._ignoring.discard(button)
+                elif button not in self._ignoring:
+                    self._ignoring.add(button)
+                    self.gestures_ignored += 1
                 # Head turned away, or the face only just found again: the scores mean nothing
                 # here. A gesture that was in progress is dropped without clicking.
                 sw.reset()
