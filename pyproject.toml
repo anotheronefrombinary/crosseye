@@ -1,0 +1,12 @@
+[project]
+name = "eye-mouse"
+version = "0.0.0"
+description = "Control the mouse with a webcam: gaze picks the area, the head picks the pixel, a wink clicks."
+license = "MIT"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "mediapipe==0.10.21",
+]
+
+[dependency-groups]
+dev = ["psutil"]

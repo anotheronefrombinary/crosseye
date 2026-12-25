@@ -1,0 +1,16 @@
+{
+  "mediapipe_version_of_this_env": "1.5.0",
+  "tested_python": ".venv\\Scripts\\python.exe",
+  "source": "synthetic frames",
+  "seconds": 200.0,
+  "polls": 5686,
+  "worker_exit_code": 0,
+  "worker_output": [
+    "WORKER_READY",
+    "WORKER_DONE frames=5185 faces=9"
+  ],
+  "sockets_seen_first_second": {
+    "172.217.119.4:443": 62.0
+  },
+  "stderr_lines_mentioning_clearcut": []
+}
