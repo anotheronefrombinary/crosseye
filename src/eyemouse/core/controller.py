@@ -21,7 +21,7 @@ from collections.abc import Callable
 
 from eyemouse.config import Config
 from eyemouse.core.clicks import Act, Action, ClickMachine
-from eyemouse.core.gestures import Dwell, EyeBias, Switch, signal
+from eyemouse.core.gestures import Dwell, Switch, Trust, signal
 from eyemouse.core.head_aim import HeadAim
 from eyemouse.core.types import Button, FaceSample, State
 from eyemouse.platform.base import OSAdapter, clamp_to_displays
@@ -71,7 +71,7 @@ class Controller:
         self._dwell = {
             b: Dwell(cc.dwell_s, cc.dwell_radius_px) for b, src in self._sources.items() if src == "dwell"
         }
-        self._eye_bias = EyeBias()
+        self._trust = Trust(cc)
         self._history: deque[tuple[float, tuple[int, int]]] = deque()
         self._press_pos: dict[Button, tuple[int, int]] = {}
         self._last_click_pos: tuple[int, int] | None = None
@@ -147,6 +147,7 @@ class Controller:
             m.reset()
         for d in self._dwell.values():
             d.reset()
+        self._trust.reset()
         self._history.clear()
         self._press_pos.clear()
         self._settle_until = -math.inf
@@ -155,6 +156,7 @@ class Controller:
     def _toggle(self, t: float) -> None:
         if self.state is State.PAUSED:
             self._face_since = None
+            self.adapter.physical_mouse_activity()  # movement from before now is not a takeover
             self._set(State.ACTIVE, t)
         else:
             self._set(State.PAUSED, t)
@@ -274,6 +276,8 @@ class Controller:
             return
 
         if not face or sample is None:
+            if sample is not None:
+                self._trust.reset()  # a frame without a usable face
             return
         if self._expected is None:
             self._expected = pos
@@ -360,9 +364,16 @@ class Controller:
         """Run the click logic for this frame. True means: hold the cursor still."""
         assert self._expected is not None
         hold = False
-        bias = self._eye_bias.update(t, sample.blink_left - sample.blink_right)
+        trusted = self._trust.update(t, sample)
         for button, sw in self._switches.items():
-            ev = sw.update(t, signal(self._sources[button], sample, bias))
+            if not trusted:
+                # Head turned away, or the face only just found again: the scores mean nothing
+                # here. A gesture that was in progress is dropped without clicking.
+                sw.reset()
+                self._machines[button].cancel_press()
+                self._press_pos.pop(button, None)
+                continue
+            ev = sw.update(t, signal(self._sources[button], sample))
             if ev == "down":
                 # Back to where the user was aiming before the gesture disturbed the head.
                 self._press_pos[button] = self._pos_before(sw.onset_t - sw.cfg.lookback_s)

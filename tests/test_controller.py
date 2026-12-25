@@ -256,3 +256,14 @@ def test_joystick_mode_works_through_controller():
     t = activate(c)
     feed(c, t, 2, yaw=lambda t: -4.0)
     assert ad.pos[0] > 960 + 100
+
+
+def test_mouse_movement_from_before_switching_on_is_not_a_takeover():
+    # Seen in a real session: paused -> active -> "physical mouse in use" within 8 ms.
+    cfg = Config()
+    ad = FakeAdapter()
+    c = Controller(cfg, make_aim(cfg.aim), ad)
+    ad.physical = True  # the user moved the mouse while the app was paused
+    c.request_toggle()
+    c.step(0.0, FaceSample(0.0, True, 0.0, 0.0, 0.0, 0.0, 0.0), True)
+    assert c.state is State.ACTIVE

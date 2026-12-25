@@ -93,15 +93,21 @@ def test_two_separate_winks_are_two_presses():
     assert [e for e, _ in play(Switch(CH), 60, sig, 2.0)] == ["down", "up", "down", "up"]
 
 
-def test_eye_bias_follows_the_resting_level_and_ignores_winks():
-    from eyemouse.core.gestures import EyeBias
+def test_trust_needs_a_steady_face_and_a_head_near_the_resting_pose():
+    from eyemouse.config import ClickConfig
+    from eyemouse.core.gestures import Trust
+    from eyemouse.core.types import FaceSample
 
-    b = EyeBias()
-    for i in range(300):  # 10 s at rest with the left eye scoring 0.035 higher
-        b.update(i / 30, 0.035)
-    for i in range(300, 330):  # a one-second wink
-        b.update(i / 30, 0.3)
-    assert abs(b.value - 0.035) < 0.005
+    tr = Trust(ClickConfig(rest_yaw_deg=5.0))
+
+    def at(t, yaw=5.0, pitch=0.0, face=True):
+        return tr.update(t, FaceSample(t, face, yaw, pitch, 0.0, 0.0, 0.0))
+
+    assert not at(0.0) and not at(0.3)  # face only just found
+    assert at(0.6)
+    assert at(0.7, yaw=24.0) and not at(0.8, yaw=26.0)  # 20 degrees either side of rest (5)
+    assert not at(0.9, pitch=16.0) and at(1.0, pitch=-14.0)
+    assert not at(1.1, face=False) and not at(1.2) and at(1.7)
 
 
 def test_dwell_fires_once_and_rearms_after_moving_away():

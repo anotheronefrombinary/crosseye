@@ -4,11 +4,20 @@ Updated 2026-12-25.
 
 ## Current milestone
 
-**M2, clicks: built, waiting for the user's live test.** No click has been made on the real mouse yet. M1 was closed by the user ("continue") with several measurements missing (listed in `docs/decisions.md`).
+**M2, clicks: first live test failed because of calibration; fixed; waiting for the user's second test.**
 
-Verified by the agent, without camera or real mouse: 113 fast tests (blink, slow blink, each wink, partly closed second eye, double, long wink and drop, face lost and physical mouse during a drag, dropped frames, 15 and 60 fps, pause gesture sends no click, nothing while paused, remapped eyes, mouth, key, dwell), lint and types clean; calibration analysis run on the M0 recording.
+First live session (2026-12-25): calibration rejected every gesture and chose dwell, so only dwell clicks were ever sent (they do work: about 80 real clicks, none caused a takeover). Causes and fixes are in `docs/decisions.md` ("first live M2 session"). The user's saved recording now gives left wink and right wink as usable; the profile has NOT been rewritten yet, the user does that with step 1 below.
 
-Not verified: everything with a face. User script: `uv run eyemouse calibrate`, then `uv run eyemouse benchmark --log --note "..."`, then `uv run eyemouse run --log`. The agent reads `reports/` afterwards; it never starts `run` or `benchmark` itself.
+No wink click has been made on the real mouse yet.
+
+Verified by the agent, without camera or real mouse: 121 fast tests, lint and types clean, calibration re-run on the user's recording and the click logic replayed on the M0 recording.
+
+User's next script:
+1. `uv run eyemouse calibrate --from reports/calibration-20261225-231922.npz`
+2. `uv run eyemouse benchmark --log --note "wink test"`
+3. `uv run eyemouse run --log` (Notepad: click, double click, right click, drag; one click on the second display; look at the keyboard and back; then read for a few minutes)
+
+Atlas still cannot run on this machine (import-isolation guard); work is done directly.
 
 ## Machine
 

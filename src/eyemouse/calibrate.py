@@ -20,7 +20,7 @@ import numpy.typing as npt
 
 from eyemouse.config import ChannelConfig, Config
 from eyemouse.core.controller import Controller
-from eyemouse.core.gestures import EyeBias
+from eyemouse.core.gestures import Trust, signal
 from eyemouse.core.head_aim import make_aim
 from eyemouse.core.types import Button, FaceSample, State
 from eyemouse.platform.base import Rect
@@ -42,8 +42,8 @@ PHASES = (
           "look up at the ceiling, look down at the keyboard, yawn.", 1, 45.0, 0.0),
     Phase("blink", "Blink once, normally", 8, 1.2, 1.3),
     Phase("closed", "Close BOTH eyes. Open them at the second beep.", 3, 3.0, 2.0),
-    Phase("wink_left", "Wink your LEFT eye", 10, 1.5, 1.5),
-    Phase("wink_right", "Wink your RIGHT eye", 10, 1.5, 1.5),
+    Phase("wink_left", "Wink your LEFT eye quickly, like a click", 10, 1.5, 1.5),
+    Phase("wink_right", "Wink your RIGHT eye quickly, like a click", 10, 1.5, 1.5),
     Phase("mouth", "Open your mouth, then close it", 8, 1.5, 1.5),
     Phase("brow", "Raise your eyebrows, then relax", 8, 1.5, 1.5),
 )  # fmt: skip
@@ -52,18 +52,31 @@ MIN_DETECTION = 0.9
 CHUNK_S = 3.0  # the long "natural" phase is cut into pieces this long for counting
 
 
-def signals(rec: dict[str, Arr]) -> dict[str, Arr]:
-    """Same definitions as core.gestures.signal, for whole recordings, including the resting eye bias."""
-    diff = rec["blink_left"] - rec["blink_right"]
-    bias, corrected = EyeBias(), np.zeros(len(diff))
-    for i, (ti, di, ok) in enumerate(zip(rec["t"], diff, rec["face"], strict=True)):
-        corrected[i] = di - (bias.update(float(ti), float(di)) if ok else bias.value)
-    return {
-        "wink_left": corrected,
-        "wink_right": -corrected,
-        "mouth": rec["jaw_open"],
-        "brow": rec["brow_up"],
-    }
+def rest_pose(rec: dict[str, Arr]) -> tuple[float, float]:
+    """The head pose the user sits in: the median over the blink trials, where nothing else is asked."""
+    m = (rec["phase"] == "blink") & rec["face"]
+    if not m.any():
+        m = rec["face"].astype(bool)
+    if not m.any():
+        return 0.0, 0.0
+    return round(float(np.median(rec["yaw"][m])), 1), round(float(np.median(rec["pitch"][m])), 1)
+
+
+def _samples(rec: dict[str, Arr]) -> list[FaceSample]:
+    cols = [rec[k] for k in ("t", "face", "yaw", "pitch", "blink_left", "blink_right", "jaw_open", "brow_up")]
+    return [
+        FaceSample(float(t), bool(face), float(yaw), float(pitch), 0.0, float(bl), float(br),
+                   float(jaw), float(brow))
+        for t, face, yaw, pitch, bl, br, jaw, brow in zip(*cols, strict=True)
+    ]  # fmt: skip
+
+
+def signals(rec: dict[str, Arr], cfg: Config) -> tuple[dict[str, Arr], Arr]:
+    """Every gesture's signal for the whole recording, and the frames on which the running app
+    would believe it (the same Trust the controller uses)."""
+    samples, trust = _samples(rec), Trust(cfg.click)
+    trusted = np.array([trust.update(s.t, s) for s in samples], dtype=bool)
+    return {g: np.array([signal(g, s) for s in samples]) for g in GESTURES}, trusted
 
 
 def sustained(t: Arr, x: Arr, hold_s: float) -> float:
@@ -77,6 +90,15 @@ def sustained(t: Arr, x: Arr, hold_s: float) -> float:
             break
         best = max(best, float(x[i : j + 1].min()))
     return best
+
+
+def _level(t: Arr, x: Arr, idx: Arr, trusted: Arr, hold_s: float) -> float:
+    """The highest sustained level within `idx`, counting only unbroken runs of trusted frames."""
+    keep = idx[trusted[idx]]
+    if len(keep) == 0:
+        return 0.0
+    runs = np.split(keep, np.where(np.diff(keep) != 1)[0] + 1)
+    return max(sustained(t[r], x[r], hold_s) for r in runs)
 
 
 def _segments(rec: dict[str, Arr]) -> list[tuple[str, Arr]]:
@@ -139,12 +161,9 @@ def _replay(rec: dict[str, Arr], gesture: str, ch: ChannelConfig, cfg: Config) -
 
     c = Controller(cfg, make_aim(cfg.aim), _NoMouse(), on_event=on_event)
     c.request_toggle()
-    cols = [rec[k] for k in ("t", "face", "yaw", "pitch", "blink_left", "blink_right", "jaw_open", "brow_up")]
-    for i, (t, face, yaw, pitch, bl, br, jaw, brow) in enumerate(zip(*cols, strict=True)):
+    for i, sample in enumerate(_samples(rec)):
         frame["i"] = i
-        sample = FaceSample(float(t), bool(face), float(yaw), float(pitch), 0.0, float(bl), float(br),
-                            float(jaw), float(brow))  # fmt: skip
-        c.step(float(t), sample, True)
+        c.step(sample.t, sample, True)
         if c.state is State.PAUSED:  # the both-eyes-closed trials pause it; carry on
             c.request_toggle()
     return np.array(at, dtype=int)
@@ -153,8 +172,19 @@ def _replay(rec: dict[str, Arr], gesture: str, ch: ChannelConfig, cfg: Config) -
 def analyse(rec: dict[str, Arr], cfg: Config | None = None) -> dict[str, Any]:
     """Thresholds and a recommendation from one recording. Every number is counted, none assumed."""
     cfg = cfg or Config()
-    t, segs, sig = rec["t"], _segments(rec), signals(rec)
-    result: dict[str, Any] = {"frames": int(len(t)), "face_found": round(float(rec["face"].mean()), 3)}
+    yaw0, pitch0 = rest_pose(rec)
+    cfg = dataclasses.replace(
+        cfg, click=dataclasses.replace(cfg.click, rest_yaw_deg=yaw0, rest_pitch_deg=pitch0)
+    )
+    t, segs = rec["t"], _segments(rec)
+    sig, trusted = signals(rec, cfg)
+    result: dict[str, Any] = {
+        "frames": int(len(t)),
+        "face_found": round(float(rec["face"].mean()), 3),
+        "rest_pose_deg": {"yaw": yaw0, "pitch": pitch0},
+        "gestures_ignored_beyond_deg": {"yaw": cfg.click.pose_yaw_deg, "pitch": cfg.click.pose_pitch_deg},
+        "frames_where_gestures_count": round(float(trusted.mean()), 3),
+    }
     gestures: dict[str, Any] = {}
     for g in GESTURES:
         base = cfg.click.channels[g]
@@ -163,9 +193,9 @@ def analyse(rec: dict[str, Arr], cfg: Config | None = None) -> dict[str, Any]:
         if len(pos) < 3 or not neg:
             gestures[g] = {"usable": False, "why": "not recorded"}
             continue
-        neg_levels = [(sustained(t[i], sig[g][i], base.hold_s), name) for name, i in neg]
+        neg_levels = [(_level(t, sig[g], i, trusted, base.hold_s), name) for name, i in neg]
         worst, worst_phase = max(neg_levels)
-        levels = sorted(sustained(t[i], sig[g][i], base.hold_s) for i in pos)
+        levels = sorted(_level(t, sig[g], i, trusted, base.hold_s) for i in pos)
         # Lowest safe threshold: clearly above everything that is not this gesture. If the
         # gesture itself is much stronger than that, sit halfway, so neither side is close.
         on = max(worst * 1.3, worst + 0.02, 0.05)
@@ -178,6 +208,16 @@ def analyse(rec: dict[str, Arr], cfg: Config | None = None) -> dict[str, Any]:
         false = sum(int(np.isin(fired, i).sum()) for _, i in neg)
         head = [float(max(np.ptp(rec["yaw"][i]), np.ptp(rec["pitch"][i]))) for i in pos]
         rate = detected / len(pos)
+        usable = rate >= MIN_DETECTION and false == 0
+        why = ""
+        if not usable and levels[0] <= on:
+            # Not a measurement of the detector: there is no level that keeps the two apart.
+            why = (
+                f"cannot be told apart: you reached {worst:.2f} without meaning to (during "
+                f"'{worst_phase}'), and your weakest deliberate one was {levels[0]:.2f}"
+            )
+        elif not usable:
+            why = f"detected {detected} of {len(pos)}, fired {false} times during other behaviour"
         gestures[g] = {
             "trials": len(pos),
             "detected": detected,
@@ -189,7 +229,8 @@ def analyse(rec: dict[str, Arr], cfg: Config | None = None) -> dict[str, Any]:
             "strongest_other_behaviour": {"level": round(worst, 4), "during": worst_phase},
             "weakest_and_median_gesture_level": [round(levels[0], 4), round(levels[len(levels) // 2], 4)],
             "head_movement_during_gesture_deg_median": round(float(np.median(head)), 2),
-            "usable": rate >= MIN_DETECTION and false == 0,
+            "usable": usable,
+            **({"why_not": why} if why else {}),
         }
     result["gestures"] = gestures
 
@@ -203,7 +244,9 @@ def analyse(rec: dict[str, Arr], cfg: Config | None = None) -> dict[str, Any]:
     if "wink_left" in left_options and ok("wink_right"):
         left = "wink_left"  # the design's first choice when both eyes work
     else:
-        left = left_options[0] if left_options else "dwell"
+        # Nothing reliable: clicks stay off rather than fall back to dwell, which clicks whenever
+        # the cursor rests (measured: 6 wrong clicks in 27 targets). Dwell is the user's choice.
+        left = left_options[0] if left_options else "none"
     right_options = sorted((g for g in ("wink_right", "brow", "mouth") if ok(g) and g != left), key=rank)
     right = "wink_right" if left == "wink_left" else right_options[0] if right_options else "none"
     result["chosen"] = {"left": left, "right": right}
@@ -224,6 +267,8 @@ def to_profile(result: dict[str, Any]) -> dict[str, Any]:
         "calibrated": time.strftime("%Y-%m-%d %H:%M:%S"),
         "left": result["chosen"]["left"],
         "right": result["chosen"]["right"],
+        "rest_yaw_deg": result["rest_pose_deg"]["yaw"],
+        "rest_pitch_deg": result["rest_pose_deg"]["pitch"],
         "channels": channels,
     }
 
@@ -298,12 +343,65 @@ def record(
     return {name: np.array(col) for name, col in zip(names, cols, strict=True)}
 
 
+NAMES = {
+    "wink_left": "wink your left eye",
+    "wink_right": "wink your right eye",
+    "mouth": "open your mouth",
+    "brow": "raise your eyebrows",
+    "dwell": "hold the cursor still for a second",
+}
+
+
+def how_to_click(result: dict[str, Any]) -> str:
+    """The outcome in plain words."""
+    left, right = result["chosen"]["left"], result["chosen"]["right"]
+    lines = []
+    for g, v in result["gestures"].items():
+        if v.get("usable"):
+            lines.append(f"  {NAMES[g]}: reliable ({v['detected']} of {v['trials']}, no false ones)")
+        else:
+            lines.append(f"  {NAMES[g]}: not reliable. {v.get('why_not') or v.get('why', '')}")
+    if left == "none":
+        lines.append("No gesture was reliable enough, so gesture clicks are OFF.")
+        lines.append("Ctrl+Alt+K clicks at the cursor. To click by holding still: add  --left-click dwell")
+    else:
+        lines.append(
+            f"Left click: {NAMES[left]}. Twice quickly = double click. Hold 0.8 s = grab, again = drop."
+        )
+        lines.append(f"Right click: {NAMES[right]}." if right != "none" else "Right click: none.")
+        lines.append("Gestures are ignored while your head is turned far away from the screen.")
+    return "\n".join(lines)
+
+
+def _finish(rec: dict[str, Arr], cfg: Config, save_recording: bool, dry_run: bool) -> int:
+    from eyemouse.profile import save_profile
+
+    result = analyse(rec, cfg)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    Path("reports").mkdir(exist_ok=True)
+    if save_recording:
+        np.savez_compressed(Path("reports") / f"calibration-{stamp}.npz", **rec)  # numbers only
+    (Path("reports") / f"calibration-{stamp}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    print(json.dumps(result, indent=2))
+    if dry_run:
+        print("Dry run: your settings were not changed.")
+    else:
+        print(f"Saved your settings: {save_profile(to_profile(result))}")
+    print(how_to_click(result))
+    return 0
+
+
 def cmd_calibrate(args: Any, cfg: Config) -> int:
     import cv2
 
     from eyemouse.capture import Camera
+
+    if args.from_file:
+        # Work out the settings again from an earlier recording (numbers only), without the camera.
+        with np.load(args.from_file, allow_pickle=False) as data:
+            return _finish({k: data[k] for k in data.files}, cfg, False, args.dry_run)
+
     from eyemouse.platform.windows import WindowsAdapter, beep
-    from eyemouse.profile import save_profile
     from eyemouse.tracking import FaceTracker
 
     adapter = WindowsAdapter()
@@ -351,15 +449,4 @@ def cmd_calibrate(args: Any, cfg: Config) -> int:
     if rec is None:
         print("Calibration stopped. Nothing was saved.")
         return 1
-    result = analyse(rec, cfg)
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    Path("reports").mkdir(exist_ok=True)
-    np.savez_compressed(Path("reports") / f"calibration-{stamp}.npz", **rec)  # numbers only
-    (Path("reports") / f"calibration-{stamp}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
-    print(json.dumps(result, indent=2))
-    if args.dry_run:
-        print("Dry run: your settings were not changed.")
-    else:
-        print(f"Saved your settings: {save_profile(to_profile(result))}")
-    print(f"Left click: {result['chosen']['left']}.  Right click: {result['chosen']['right']}.")
-    return 0
+    return _finish(rec, cfg, True, args.dry_run)

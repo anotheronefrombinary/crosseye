@@ -1,6 +1,6 @@
 import numpy as np
 
-from eyemouse.calibrate import PHASES, analyse, record, to_profile
+from eyemouse.calibrate import PHASES, analyse, how_to_click, record, to_profile
 from eyemouse.config import Config
 from eyemouse.core.types import FaceSample
 from eyemouse.profile import apply_profile
@@ -80,11 +80,51 @@ def test_talking_with_a_wide_mouth_raises_the_mouth_threshold_above_talking():
     assert r["gestures"]["mouth"]["false_activations_in_everything_else"] == 0
 
 
-def test_nothing_usable_falls_back_to_dwell():
+def test_nothing_usable_turns_gesture_clicks_off_and_says_so():
     rec = synthetic(wink_left_other=0.69, wink_right_other=0.69)
     rec["jaw_open"] = np.zeros_like(rec["jaw_open"])
     rec["brow_up"] = np.zeros_like(rec["brow_up"])
-    assert analyse(rec)["chosen"] == {"left": "dwell", "right": "none"}
+    r = analyse(rec)
+    assert r["chosen"] == {"left": "none", "right": "none"}  # not dwell: that is the user's choice
+    text = how_to_click(r)
+    assert "OFF" in text and "Ctrl+Alt+K" in text and "dwell" in text
+
+
+def test_a_gesture_the_person_also_makes_without_meaning_to_is_reported_as_inseparable():
+    # A yawn in the natural phase opens the mouth as far as the deliberate gesture does.
+    rec = synthetic()
+    yawn = (rec["phase"] == "natural") & (rec["t"] > 10) & (rec["t"] < 12)
+    rec["jaw_open"] = np.where(yawn, 0.75, rec["jaw_open"])
+    g = analyse(rec)["gestures"]["mouth"]
+    assert not g["usable"] and "cannot be told apart" in g["why_not"]
+    assert g["threshold_on"] > g["weakest_and_median_gesture_level"][0]
+
+
+def test_head_turned_away_and_face_just_found_do_not_spoil_the_winks():
+    # Looking at the keyboard makes the eyes score unevenly (measured: up to 0.65 with no wink).
+    # Those frames are ignored by the running app, so they must not raise the threshold either.
+    rec = synthetic()
+    nat = rec["phase"] == "natural"
+    away = nat & (rec["t"] > 10) & (rec["t"] < 14)
+    rec["pitch"] = np.where(away, 28.0, rec["pitch"])
+    rec["blink_left"] = np.where(away, 0.65, rec["blink_left"])
+    lost = nat & (rec["t"] > 20) & (rec["t"] < 21)
+    rec["face"] = np.where(lost, False, rec["face"])
+    back = nat & (rec["t"] >= 21) & (rec["t"] < 21.3)
+    rec["blink_left"] = np.where(back, 0.5, rec["blink_left"])
+    r = analyse(rec)
+    assert r["chosen"] == {"left": "wink_left", "right": "wink_right"}
+    assert r["gestures"]["wink_left"]["strongest_other_behaviour"]["level"] < 0.2
+    assert r["gestures"]["wink_left"]["false_activations_in_everything_else"] == 0
+
+
+def test_rest_pose_is_measured_and_saved():
+    rec = synthetic()
+    rec["yaw"] = rec["yaw"] + 7.0  # camera off to one side
+    r = analyse(rec)
+    assert r["rest_pose_deg"] == {"yaw": 7.0, "pitch": 0.0}
+    cfg = apply_profile(Config(), to_profile(r))
+    assert cfg.click.rest_yaw_deg == 7.0
 
 
 def test_profile_from_result_is_accepted_by_the_app():

@@ -49,6 +49,13 @@ class ClickMachine:
         self._swallow_up = False
         self._last_click_t = -math.inf
 
+    def cancel_press(self) -> None:
+        """The gesture in progress turned out not to be trustworthy: it is not a click.
+        A drag that is already under way continues until a later gesture drops it."""
+        self._down_t = None
+        self._grabbed_by_this_press = False
+        self._swallow_up = False
+
     def step(self, t: float, event: str | None, onset_t: float) -> Action | None:
         """`event` is "down", "up" or None for this frame. At most one action comes back."""
         if event == "down":

@@ -46,9 +46,18 @@ def apply_profile(cfg: Config, profile: dict[str, Any] | None) -> Config:
             if 0 < off < on:
                 channels[name] = dataclasses.replace(channels[name], on=on, off=off)
     left, right = profile.get("left"), profile.get("right")
+
+    def angle(key: str, default: float) -> float:
+        value = profile.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) <= 45:
+            return float(value)
+        return default
+
     click = dataclasses.replace(
         cfg.click,
         channels=channels,
+        rest_yaw_deg=angle("rest_yaw_deg", cfg.click.rest_yaw_deg),
+        rest_pitch_deg=angle("rest_pitch_deg", cfg.click.rest_pitch_deg),
         left=left if left in CLICK_SOURCES else cfg.click.left,
         right=right if right in CLICK_SOURCES else cfg.click.right,
     )

@@ -157,3 +157,36 @@ Calibration now scores every gesture through the real controller, not the bare t
 All of this is one recording of one person, used for both fixing and scoring. Not measured: 50 winks per eye in a fresh session, missed-click rate in real use, accidental clicks in 30 minutes of reading.
 
 Also: the keyboard click (Ctrl+Alt+K) waits until the modifier keys are up, otherwise it would be a Ctrl+Alt+click. The session file is opt-in (`--log`), rewritten at every event, and records why each takeover happened.
+
+## 2026-12-25: first live M2 session (user), and what it broke
+
+What the user ran: `calibrate`, `benchmark --log`, `run --log`. Files in `reports/`.
+
+Measured:
+- Calibration rejected all four gestures (0 detected each) and silently chose dwell. Every click in both sessions is `left click (dwell)`. The user's winks, mouth and eyebrows were never connected. "It clicks by itself" was dwell.
+- Benchmark with dwell: 27 of 27 targets hit, 6 wrong clicks, median 4.7 s to select, stopped at 27 of 100.
+- About 80 real clicks were sent with no takeover following them; the one takeover tagged after a click came 5.07 s later. So this app's own clicks do not trigger "physical mouse in use". Drags: not measured.
+- Both-eyes-closed pause: worked (user).
+
+Causes found in the recording (`reports/calibration-20261225-231922.npz`), all three are faults of the app, not of the user:
+1. The "behave normally" step asks for looking at the ceiling and the keyboard. With the head turned that far, and in the first moments after the face is found again, the eye scores differ by up to 0.65 with no wink. Calibration treated that as "must never fire" and put the left-wink threshold at 0.81, above the strongest wink (0.43). The running app had no such limit either, so a low threshold would have clicked whenever the user looked at the keyboard.
+2. `EyeBias` (the resting-eye correction added after the M0 replay) was dragged by repeated winks: it crept from 0.044 to 0.096 during the left winks and then re-learned to a value taken in the middle of a right wink (+0.14 the wrong way). Right winks 4 to 10 scored 0.02 to 0.15 after correction; uncorrected they are 0.17 to 0.31.
+3. "0 detected, 0 false" was printed as if it were a measurement, when no threshold could have worked.
+
+Changes:
+- `Trust` (in `core/gestures.py`, used by the controller, so calibration's replay inherits it): gestures count only when the face has been tracked for 0.5 s without a break and the head is within 20 degrees of yaw and 15 of pitch from the resting pose. The resting pose is measured in calibration and saved in the profile. A gesture in progress when trust is lost is dropped without a click; a drag under way keeps holding. Gate chosen from a sweep on the recording: no gate 0.63, 25/20 degrees 0.21 and 0.29, 20/15 degrees 0.14 and 0.11 (highest unintended left and right level). A head-speed gate did nothing.
+- `EyeBias` removed. Compared on both recordings (current, median re-learn, rolling median, quiet-frame average, none): none separates best on the new recording (left weakest 0.365 against 0.176 unintended; right 0.163 against 0.107) and is no worse on the M0 one (17 and 19 of 20, 0 false, was 17 and 20). The offset it corrected (0.03 to 0.04) only mattered at the uncalibrated default threshold of 0.07.
+- A gesture whose threshold cannot sit below the user's weakest deliberate one is reported as "cannot be told apart", with both numbers.
+- Nothing usable now means gesture clicks off (keyboard key still works), not dwell. Dwell while reading cannot meet 1 accidental click per 10 minutes (6 wrong in 27 targets measured). It stays available with `--left-click dwell`. This changes what the user experiences; the user was told.
+- `calibrate --from FILE` re-uses a saved recording. Calibration ends with plain words on how to click.
+- Switching on discards mouse movement from before (seen twice: active then "physical mouse in use" within 3 to 8 ms).
+- Mouth and eyebrows are not rescued by rewording the prompt: this user reaches 0.66 (yawn) against a weakest deliberate 0.60, and 0.96 against 0.92. They are real false-click sources for this person.
+
+Result on the user's recording after the changes (best case, same data as tuning): left wink 9 of 10 trials, right 10 of 10, 0 false in 52 other segments; thresholds 0.296 and 0.151. The one missed trial is an early wink that began in the previous trial's rest and acted as the drop of a drag.
+
+Open:
+- The user held every calibration wink for the whole 1.5 s cue, so each left wink was a grab or a drop, not a click. Short winks from this user: not measured. Prompt now says "quickly, like a click".
+- The right wink has a thin margin (0.163 against 0.107).
+- Only 40% of the "natural" step survives the pose limit, so the accidental-click rate must come from the reading test.
+- One session shows active then paused within 8 ms after the hotkey. Cause not found.
+- Clicks on the second display (head turned more): not measured.

@@ -4,21 +4,20 @@ from __future__ import annotations
 
 import math
 
-from eyemouse.config import ChannelConfig
+from eyemouse.config import ChannelConfig, ClickConfig
 from eyemouse.core.types import FaceSample
 
 
-def signal(name: str, s: FaceSample, eye_bias: float = 0.0) -> float:
+def signal(name: str, s: FaceSample) -> float:
     """The number a channel watches.
 
     A wink is measured as the difference between the two eyes, not as one eye's closure:
-    a blink closes both eyes and leaves the difference near zero. `eye_bias` is the
-    difference this person shows with both eyes open (see EyeBias); it is taken out.
+    a blink closes both eyes and leaves the difference near zero.
     """
     if name == "wink_left":
-        return s.blink_left - s.blink_right - eye_bias
+        return s.blink_left - s.blink_right
     if name == "wink_right":
-        return s.blink_right - s.blink_left + eye_bias
+        return s.blink_right - s.blink_left
     if name == "mouth":
         return s.jaw_open
     if name == "brow":
@@ -26,37 +25,33 @@ def signal(name: str, s: FaceSample, eye_bias: float = 0.0) -> float:
     raise ValueError(f"unknown gesture {name!r}")
 
 
-class EyeBias:
-    """The left-minus-right eye score a person shows at rest, followed slowly.
+class Trust:
+    """Whether the face scores can be believed on this frame.
 
-    The two eyes rarely score the same when open (one recording sat at +0.03 to +0.04 for
-    minutes), and that offset would otherwise count as part of a wink. Values far from the
-    current level (a wink) are ignored, unless that lasts so long that the level itself
-    must have changed.
+    Measured on a real calibration recording: with the head turned towards the keyboard, the
+    ceiling or far to one side, and in the first moments after the face is found again, the
+    two eyes score very differently (up to 0.65) with no wink at all. Gestures are ignored
+    there. The limits are relative to the pose the user had while calibrating.
     """
 
-    GATE = 0.04
-    TAU_S = 2.0
-    RELEARN_S = 5.0
+    def __init__(self, cc: ClickConfig) -> None:
+        self.cc = cc
+        self._since: float | None = None
 
-    def __init__(self) -> None:
-        self.value = 0.0
-        self._last_t: float | None = None
-        self._far_since: float | None = None
+    def reset(self) -> None:
+        self._since = None
 
-    def update(self, t: float, diff: float) -> float:
-        if self._last_t is None:
-            self.value, self._last_t = diff, t
-            return self.value
-        dt, self._last_t = max(t - self._last_t, 0.0), t
-        if abs(diff - self.value) <= self.GATE:
-            self._far_since = None
-            self.value += (diff - self.value) * (1 - math.exp(-dt / self.TAU_S))
-        elif self._far_since is None:
-            self._far_since = t
-        elif t - self._far_since >= self.RELEARN_S:
-            self.value, self._far_since = diff, None
-        return self.value
+    def update(self, t: float, s: FaceSample) -> bool:
+        if not s.face:
+            self._since = None
+            return False
+        if self._since is None:
+            self._since = t
+        return (
+            t - self._since >= self.cc.face_steady_s
+            and abs(s.yaw - self.cc.rest_yaw_deg) <= self.cc.pose_yaw_deg
+            and abs(s.pitch - self.cc.rest_pitch_deg) <= self.cc.pose_pitch_deg
+        )
 
 
 class Switch:

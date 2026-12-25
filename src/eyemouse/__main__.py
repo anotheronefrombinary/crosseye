@@ -183,6 +183,7 @@ def main() -> int:
     p = sub.add_parser("calibrate", help="measure your blinks, winks and other gestures (about 4 minutes)")
     p.add_argument("--camera", type=int, default=0)
     p.add_argument("--dry-run", action="store_true", help="show the result without saving it")
+    p.add_argument("--from", dest="from_file", metavar="FILE", help="re-use a recording in reports/ (.npz)")
     p.set_defaults(fn=cmd_calibrate)
 
     p = sub.add_parser("selfcheck", help="check that the model and libraries load (no camera, no mouse)")

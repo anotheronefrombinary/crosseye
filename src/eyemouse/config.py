@@ -97,6 +97,13 @@ class ClickConfig:
     right: str = "none"  # right click
     long_press_s: float = 0.8  # a gesture held this long grabs (drag) instead of clicking
     double_click_s: float = 0.5  # replaced by the system's double-click time at start
+    # Gestures count only while the head is within this many degrees of the resting pose
+    # (measured by `eyemouse calibrate`) and the face has been tracked without a break.
+    rest_yaw_deg: float = 0.0
+    rest_pitch_deg: float = 0.0
+    pose_yaw_deg: float = 20.0
+    pose_pitch_deg: float = 15.0
+    face_steady_s: float = 0.5
     settle_s: float = 0.2  # the cursor stays frozen this long after a gesture ends
     dwell_s: float = 1.0
     dwell_radius_px: float = 14.0

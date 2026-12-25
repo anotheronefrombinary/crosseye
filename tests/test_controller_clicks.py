@@ -29,12 +29,12 @@ class Rig:
         self.t = 0.0
         self.yaw = 0.0
         self.c.request_toggle()
-        self.go(0.3)
+        self.go(0.6)  # gestures count only once the face has been tracked steadily
 
-    def go(self, seconds, left=0.0, right=0.0, yaw_rate=0.0, face=True, mouth=0.0, sample=True):
+    def go(self, seconds, left=0.0, right=0.0, yaw_rate=0.0, face=True, mouth=0.0, sample=True, pitch=0.0):
         for _ in range(round(seconds * self.fps)):
             self.yaw += yaw_rate / self.fps
-            s = FaceSample(self.t, face, self.yaw, 0.0, 0.0, left, right, mouth) if sample else None
+            s = FaceSample(self.t, face, self.yaw, pitch, 0.0, left, right, mouth) if sample else None
             self.c.step(self.t, s, True)
             self.t += 1 / self.fps
 
@@ -306,3 +306,41 @@ def test_no_click_source_means_no_clicks():
 
 def test_default_config_has_clicks_off():
     assert dataclasses.asdict(Config().click)["left"] == "none"
+
+
+def test_uneven_eyes_while_looking_at_the_keyboard_do_not_click():
+    r = Rig()
+    r.go(1.0, left=0.65, right=0.2, pitch=28.0)  # measured on a real recording, no wink involved
+    r.go(0.5)
+    assert r.buttons == [] and r.c.state is State.ACTIVE
+
+
+def test_uneven_eyes_right_after_the_face_is_found_again_do_not_click():
+    r = Rig()
+    r.go(0.1, face=False)
+    r.go(0.3, left=0.6, right=0.1)
+    r.go(0.5)
+    assert r.buttons == []
+
+
+def test_wink_cut_short_by_turning_away_is_dropped_not_clicked():
+    r = Rig()
+    r.go(0.3, left=0.7, right=0.1)
+    r.go(0.3, left=0.7, right=0.1, pitch=28.0)
+    r.go(0.5)
+    assert r.buttons == []
+    r.go(0.2, left=0.7, right=0.1)  # and the next real wink still works
+    r.go(0.5)
+    assert r.buttons == CLICK_L
+
+
+def test_turning_away_during_a_drag_keeps_holding_until_a_wink_drops_it():
+    r = Rig()
+    r.go(1.0, left=0.7, right=0.1)  # long wink: grab
+    r.go(0.5)
+    r.go(0.5, pitch=28.0)
+    r.go(0.6)
+    assert r.buttons == [(L, True)]
+    r.go(0.2, left=0.7, right=0.1)
+    r.go(0.5)
+    assert r.buttons == CLICK_L
