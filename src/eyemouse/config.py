@@ -43,7 +43,8 @@ class JoystickAimConfig:
 
 @dataclass(frozen=True)
 class AimConfig:
-    mode: str = "relative"  # "relative" or "joystick"
+    mode: str = "relative"  # "relative", "joystick" or "absolute"
+    absolute_px_per_deg: float = 64.0  # "absolute" mode: 30 degrees of yaw spans 1920 px
     invert_x: bool = False
     invert_y: bool = False
     max_gap_s: float = 0.25  # a longer gap between samples restarts aiming instead of jumping

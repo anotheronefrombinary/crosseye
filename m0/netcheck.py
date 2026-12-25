@@ -20,7 +20,7 @@ from pathlib import Path
 import psutil
 
 ROOT = Path(__file__).resolve().parent.parent
-MODEL = ROOT / "models" / "face_landmarker.task"
+MODEL = ROOT / "src" / "eyemouse" / "assets" / "face_landmarker.task"
 
 WORKER = r"""
 import sys, time

@@ -19,7 +19,7 @@ import numpy as np
 from mediapipe.tasks.python import BaseOptions, vision
 
 ROOT = Path(__file__).resolve().parent.parent
-MODEL = ROOT / "models" / "face_landmarker.task"
+MODEL = ROOT / "src" / "eyemouse" / "assets" / "face_landmarker.task"
 OUT = ROOT / "m0" / "out"
 
 # Landmark indices (MediaPipe face mesh, 478 points with iris).

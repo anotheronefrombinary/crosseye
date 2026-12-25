@@ -163,9 +163,9 @@ class Controller:
             self._set(State.FACE_LOST, t)
         if self.state is State.ACTIVE and t - self._last_face_t > sc.face_lost_after_s:
             self._set(State.FACE_LOST, t)
-        if self.state is State.FACE_LOST and self._face_since is not None:
-            if t - self._face_since >= sc.face_return_after_s:
-                self._set(State.ACTIVE, t)
+        face_back = self._face_since is not None and t - self._face_since >= sc.face_return_after_s
+        if self.state is State.FACE_LOST and face_back:
+            self._set(State.ACTIVE, t)
         if self.state in (State.CAMERA_LOST, State.FACE_LOST):
             return
 

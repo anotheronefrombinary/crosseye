@@ -42,3 +42,65 @@ class FakeAdapter:
     @property
     def moves(self) -> list[tuple]:
         return [c for c in self.calls if c[0] == "move"]
+
+
+class FakeInputAdapter(FakeAdapter):
+    """FakeAdapter plus the hotkey and lifecycle methods the runtime uses."""
+
+    raw_input_ok = True
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.hotkey_errors: list[str] = []
+        self.hotkeys: list = []
+
+    def add_hotkey(self, modifiers, key, callback) -> None:
+        self.hotkeys.append((modifiers, key, callback))
+
+    def start(self) -> None:
+        pass
+
+    def stop(self) -> None:
+        pass
+
+
+class FakeCamera:
+    """Synthetic noise frames at about 30 fps. No real camera is opened."""
+
+    ok = True
+
+    def __init__(self) -> None:
+        import numpy as np
+
+        self.probe = [{"mode": "fake", "fps": 30.0, "chosen": True}]
+        self._rng = np.random.default_rng(0)
+        self._seq = 0
+
+    def start(self, wait_s: float = 0.0) -> bool:
+        return True
+
+    def stop(self) -> None:
+        pass
+
+    def newest(self, after_seq: int, timeout: float):
+        import time
+
+        import numpy as np
+
+        time.sleep(1 / 30)
+        self._seq += 1
+        return self._seq, self._rng.integers(0, 255, (480, 640, 3), dtype=np.uint8), time.perf_counter()
+
+
+class FakeWatchdog:
+    def __init__(self) -> None:
+        self.beats = 0
+
+    def heartbeat(self) -> None:
+        self.beats += 1
+
+    def buttons(self, held) -> None:
+        pass
+
+    def close(self) -> None:
+        pass

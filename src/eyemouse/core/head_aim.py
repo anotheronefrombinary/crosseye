@@ -10,6 +10,7 @@ head towards screen-right lowers yaw, and nodding down raises pitch.
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from typing import Protocol
 
 from eyemouse.config import AimConfig
@@ -149,4 +150,9 @@ def make_aim(cfg: AimConfig) -> HeadAim:
         return RelativeAim(cfg)
     if cfg.mode == "joystick":
         return JoystickAim(cfg)
-    raise ValueError(f"unknown aim mode {cfg.mode!r}; use 'relative' or 'joystick'")
+    if cfg.mode == "absolute":
+        # Head angle maps straight to cursor position: the mouse-like mapping with one fixed gain.
+        g = cfg.absolute_px_per_deg
+        fixed = replace(cfg.relative, gain_slow_px_per_deg=g, gain_fast_px_per_deg=g, dead_band_deg=0.03)
+        return RelativeAim(replace(cfg, relative=fixed))
+    raise ValueError(f"unknown aim mode {cfg.mode!r}; use 'relative', 'joystick' or 'absolute'")

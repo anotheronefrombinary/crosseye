@@ -116,6 +116,15 @@ def test_joystick_returning_to_neutral_stops():
     assert tail[-1] == (0.0, 0.0)
 
 
+def test_absolute_mode_returns_to_start_when_head_returns():
+    aim = make_aim(AimConfig(mode="absolute"))
+    x, _ = run(aim, 30, 4, lambda t: -6.0 * math.sin(math.pi * min(t, 2.0) / 2.0))  # out and back
+    assert abs(x) < 8
+    aim = make_aim(AimConfig(mode="absolute"))
+    x, _ = run(aim, 30, 3, lambda t: -10.0 * min(t, 1.0))
+    assert 600 < x < 660  # 10 degrees at 64 px per degree
+
+
 def test_make_aim_rejects_unknown_mode():
     with pytest.raises(ValueError):
         make_aim(AimConfig(mode="nope"))
