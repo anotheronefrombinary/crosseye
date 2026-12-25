@@ -1,0 +1,37 @@
+{
+  "label": "good",
+  "width": 1280,
+  "height": 720,
+  "reported_fps": 30.0,
+  "backend": "MSMF",
+  "mode": "720p (Media Foundation)",
+  "probe": [
+    {
+      "mode": "720p MJPG (DirectShow)",
+      "opened": true,
+      "fps": 10.0,
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "mode": "720p (Media Foundation)",
+      "opened": true,
+      "fps": 29.7,
+      "width": 1280,
+      "height": 720
+    }
+  ],
+  "frames": 1747,
+  "seconds": 60,
+  "delivered_fps_mean": 29.1,
+  "frame_interval_ms_median": 32.1,
+  "frame_interval_ms_p95": 52.1,
+  "long_gaps_over_1.5x_median": 136,
+  "mediapipe_ms_median": 16.4,
+  "mediapipe_ms_p95": 25.0,
+  "own_python_feature_ms_median": 0.054,
+  "own_python_feature_ms_p95": 0.1,
+  "landmark_object_conversion": "included in mediapipe_ms",
+  "brightness_mean_0_255": 133.5,
+  "face_found_fraction": 1.0
+}

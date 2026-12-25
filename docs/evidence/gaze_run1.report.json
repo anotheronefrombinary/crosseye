@@ -1,0 +1,280 @@
+{
+  "file": "m0\\out\\gaze.npz",
+  "screen_px": [
+    1920,
+    1200
+  ],
+  "screen_cm": [
+    34.5,
+    21.5
+  ],
+  "camera": {
+    "width": 1280,
+    "height": 720,
+    "reported_fps": 30.0,
+    "backend": "MSMF",
+    "mode": "720p (Media Foundation)",
+    "probe": [
+      {
+        "mode": "720p MJPG (DirectShow)",
+        "opened": true,
+        "fps": 10.0,
+        "width": 1280,
+        "height": 720
+      },
+      {
+        "mode": "720p (Media Foundation)",
+        "opened": true,
+        "fps": 29.4,
+        "width": 1280,
+        "height": 720
+      }
+    ]
+  },
+  "window_rect": [
+    0,
+    0,
+    1920,
+    1200
+  ],
+  "window_ok": true,
+  "samples_total": 1731,
+  "samples_dropped": {
+    "no_face_or_blink": 7,
+    "eye_moving_outlier": 187
+  },
+  "calibration_points_with_data": 9,
+  "calibration_samples": 264,
+  "error_definition": "distance in cm between the target and the mean prediction over a 300 ms fixation window",
+  "variants": {
+    "eyes+head (primary, decides pass/fail)": {
+      "ridge_lambda": 10,
+      "calibration_leave_one_point_out_cm": 8.39,
+      "rounds": {
+        "valA": {
+          "points_with_data": 12,
+          "fixation_windows_n": 54,
+          "median_cm": 1.01,
+          "p90_cm": 2.15,
+          "raw_per_frame_n": 427,
+          "raw_per_frame_median_cm": 1.02,
+          "raw_per_frame_p90_cm": 2.19,
+          "mean_offset_cm_x_y": [
+            0.03,
+            -0.18
+          ],
+          "error_cm_per_point": {
+            "0": 1.99,
+            "1": 0.95,
+            "2": 1.26,
+            "3": 1.87,
+            "4": 0.67,
+            "5": 0.82,
+            "6": 2.1,
+            "7": 2.24,
+            "8": 1.04,
+            "9": 0.43,
+            "10": 0.86,
+            "11": 0.86
+          },
+          "head_change_vs_calibration": {
+            "yaw_deg": 0.2,
+            "pitch_deg": 1.8,
+            "roll_deg": 0.9,
+            "x_cm": 0.2,
+            "y_cm": -0.4,
+            "distance_cm": 0.3
+          }
+        },
+        "valB": {
+          "points_with_data": 12,
+          "fixation_windows_n": 54,
+          "median_cm": 17.44,
+          "p90_cm": 25.81,
+          "raw_per_frame_n": 429,
+          "raw_per_frame_median_cm": 17.33,
+          "raw_per_frame_p90_cm": 24.32,
+          "mean_offset_cm_x_y": [
+            18.82,
+            -0.47
+          ],
+          "error_cm_per_point": {
+            "0": 15.01,
+            "1": 27.29,
+            "2": 25.62,
+            "3": 20.76,
+            "4": 14.61,
+            "5": 14.5,
+            "6": 14.74,
+            "7": 15.28,
+            "8": 18.3,
+            "9": 22.32,
+            "10": 23.04,
+            "11": 16.54
+          },
+          "head_change_vs_calibration": {
+            "yaw_deg": -3.3,
+            "pitch_deg": 4.1,
+            "roll_deg": 1.9,
+            "x_cm": 1.6,
+            "y_cm": -3.9,
+            "distance_cm": -23.0
+          }
+        },
+        "valC": {
+          "points_with_data": 12,
+          "fixation_windows_n": 52,
+          "median_cm": 2.95,
+          "p90_cm": 7.23,
+          "raw_per_frame_n": 417,
+          "raw_per_frame_median_cm": 3.04,
+          "raw_per_frame_p90_cm": 6.99,
+          "mean_offset_cm_x_y": [
+            1.59,
+            -0.36
+          ],
+          "error_cm_per_point": {
+            "0": 2.66,
+            "1": 2.37,
+            "2": 3.13,
+            "3": 6.42,
+            "4": 4.83,
+            "5": 1.62,
+            "6": 1.01,
+            "7": 2.14,
+            "8": 1.79,
+            "9": 7.36,
+            "10": 7.83,
+            "11": 4.57
+          },
+          "head_change_vs_calibration": {
+            "yaw_deg": -2.6,
+            "pitch_deg": 4.2,
+            "roll_deg": -0.2,
+            "x_cm": -0.1,
+            "y_cm": -2.2,
+            "distance_cm": -1.4
+          }
+        }
+      }
+    },
+    "eyes only": {
+      "ridge_lambda": 100,
+      "calibration_leave_one_point_out_cm": 9.91,
+      "rounds": {
+        "valA": {
+          "points_with_data": 12,
+          "fixation_windows_n": 54,
+          "median_cm": 2.45,
+          "p90_cm": 7.05,
+          "raw_per_frame_n": 427,
+          "raw_per_frame_median_cm": 2.36,
+          "raw_per_frame_p90_cm": 6.96,
+          "mean_offset_cm_x_y": [
+            2.43,
+            0.7
+          ],
+          "error_cm_per_point": {
+            "0": 2.87,
+            "1": 0.75,
+            "2": 2.77,
+            "3": 1.18,
+            "4": 1.87,
+            "5": 2.04,
+            "6": 4.16,
+            "7": 6.94,
+            "8": 1.39,
+            "9": 8.21,
+            "10": 2.34,
+            "11": 3.1
+          },
+          "head_change_vs_calibration": {
+            "yaw_deg": 0.2,
+            "pitch_deg": 1.8,
+            "roll_deg": 0.9,
+            "x_cm": 0.2,
+            "y_cm": -0.4,
+            "distance_cm": 0.3
+          }
+        },
+        "valB": {
+          "points_with_data": 12,
+          "fixation_windows_n": 54,
+          "median_cm": 9.07,
+          "p90_cm": 10.48,
+          "raw_per_frame_n": 429,
+          "raw_per_frame_median_cm": 7.25,
+          "raw_per_frame_p90_cm": 10.39,
+          "mean_offset_cm_x_y": [
+            1.43,
+            -4.47
+          ],
+          "error_cm_per_point": {
+            "0": 9.72,
+            "1": 13.36,
+            "2": 9.78,
+            "3": 6.57,
+            "4": 3.43,
+            "5": 4.9,
+            "6": 10.3,
+            "7": 4.42,
+            "8": 2.93,
+            "9": 9.29,
+            "10": 9.78,
+            "11": 2.71
+          },
+          "head_change_vs_calibration": {
+            "yaw_deg": -3.3,
+            "pitch_deg": 4.1,
+            "roll_deg": 1.9,
+            "x_cm": 1.6,
+            "y_cm": -3.9,
+            "distance_cm": -23.0
+          }
+        },
+        "valC": {
+          "points_with_data": 12,
+          "fixation_windows_n": 52,
+          "median_cm": 6.24,
+          "p90_cm": 10.25,
+          "raw_per_frame_n": 417,
+          "raw_per_frame_median_cm": 6.15,
+          "raw_per_frame_p90_cm": 10.39,
+          "mean_offset_cm_x_y": [
+            3.97,
+            0.1
+          ],
+          "error_cm_per_point": {
+            "0": 8.67,
+            "1": 1.87,
+            "2": 3.19,
+            "3": 9.91,
+            "4": 10.39,
+            "5": 7.04,
+            "6": 5.21,
+            "7": 6.97,
+            "8": 3.6,
+            "9": 16.78,
+            "10": 6.33,
+            "11": 0.18
+          },
+          "head_change_vs_calibration": {
+            "yaw_deg": -2.6,
+            "pitch_deg": 4.2,
+            "roll_deg": -0.2,
+            "x_cm": -0.1,
+            "y_cm": -2.2,
+            "distance_cm": -1.4
+          }
+        }
+      }
+    }
+  },
+  "stop_rule": "p90 above 6 cm in any round (primary variant) means stop and discuss",
+  "p90_cm_by_round_primary": {
+    "valA": 2.15,
+    "valB": 25.81,
+    "valC": 7.23
+  },
+  "verdict": "STOP AND DISCUSS"
+}

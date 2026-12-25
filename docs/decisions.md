@@ -49,3 +49,7 @@ Newest last. Numbers are measured on this machine unless a source is given.
 - **Protocol changes for run 2, made before run 2 data exists:** wink prompts now say "close ONLY that eye, keep the other open"; 10 mouth openings and 10 eyebrow raises are added, scored the same way, to measure the alternatives the brief already requires.
 - **Screen size.** The user has no ruler. Using 34.5 x 21.5 cm, computed from the panel's 16.0 inch 16:10 specification; EDID reports 34 x 22 cm. Not confirmed by ruler; reports must say so.
 - **Network.** mediapipe 0.10.21 with real camera frames, 180 s, 4955 frames with a face: no sockets seen.
+
+## 2026-12-25: capture backend
+
+- Media Foundation delivers 29 fps at 1280x720 on this camera; DirectShow delivers 10 fps at the same size, with or without an MJPG request. The capture layer must measure the delivered frame rate per mode and not trust the reported value (both report 30).
