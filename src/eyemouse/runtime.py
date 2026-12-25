@@ -53,6 +53,8 @@ class Runtime:
         self.latency_ms: list[float] = []
         self.frame_dt_ms: list[float] = []
         self.last_sample: FaceSample | None = None
+        self.debug = False
+        self._last_debug = 0.0
         self._stop = threading.Event()
         hk = cfg.hotkeys
         self.adapter.add_hotkey(hk.pause_modifiers, hk.pause_key, self.controller.request_toggle)
@@ -104,6 +106,14 @@ class Runtime:
                 rgb = np.ascontiguousarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
                 sample = self.tracker.process(rgb, t)
                 self.last_sample = sample
+                if self.debug and t - self._last_debug >= 0.5:
+                    self._last_debug = t
+                    self.log(
+                        f"  {self.controller.state.value:22s} face={sample.face} "
+                        f"yaw={sample.yaw:6.1f} pitch={sample.pitch:6.1f} "
+                        f"blinkL={sample.blink_left:.2f} blinkR={sample.blink_right:.2f} "
+                        f"cursor={self.adapter.cursor_pos()}"
+                    )
                 self.controller.step(t, sample, camera_ok=True)
                 self.latency_ms.append((time.perf_counter() - t) * 1000)
                 if last_t is not None:

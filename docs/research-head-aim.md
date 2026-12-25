@@ -27,7 +27,7 @@ Collected 2026-12-25 before building the M1 candidates. Behaviour and parameters
 ## What is worth trying, and what was built
 
 1. **Relative, mouse-like** (candidate "relative"). The pattern used by Gameface, eViacam and Tracky's flow mode. Change in filtered yaw and pitch, times a gain that grows with speed, with a small dead band and sub-pixel carry. Fits "slow movement must allow pixel-level control". It can drift, so it needs recentre.
-2. **Absolute tilt** (candidate "absolute"). Head angle maps straight to position. Never drifts, but head-pose noise of 0.05 degrees is about 3 px at 64 px per degree, so precision depends entirely on the filter.
+2. **Absolute tilt** (candidate "absolute"). Head angle maps to position with one fixed gain. As built it is the relative mapping with a constant gain, so the head-to-screen relation shifts after an edge clamp, a lost face or a gap in frames; it is not a true absolute mapping with a calibrated neutral. Head-pose noise of 0.05 degrees is about 3 px at 64 px per degree, so precision depends entirely on the filter.
 3. **Joystick, rate control** (candidate "joystick"). Weakest evidence for speed, but the one study with disabled users preferred it, and it needs the smallest range of head movement.
 
 Decisions taken from this research: physical-mouse detection uses Raw Input plus a Tracky-style position check; the cursor is placed with exact pixel coordinates, never relative moves (which Windows pointer acceleration would distort); no low-level hook.

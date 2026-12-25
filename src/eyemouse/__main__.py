@@ -24,6 +24,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     from eyemouse.runtime import Runtime
 
     rt = Runtime(_config(args))
+    rt.debug = args.debug
     print(
         "Eye Mouse (head mouse, milestone 1). Starts PAUSED.\n"
         "  Ctrl+Alt+P            pause / resume\n"
@@ -110,6 +111,7 @@ def main() -> int:
     p = sub.add_parser("run", help="control the mouse with your head")
     common(p)
     p.add_argument("--seconds", type=float, default=None)
+    p.add_argument("--debug", action="store_true", help="print head angles and blink scores twice a second")
     p.set_defaults(fn=cmd_run)
 
     p = sub.add_parser("benchmark", help="measure target selection and save a report")

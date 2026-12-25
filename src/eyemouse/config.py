@@ -64,6 +64,7 @@ class SafetyConfig:
     cursor_mismatch_px: float = 8.0  # backstop: cursor found this far from where we put it
     eyes_closed_score: float = 0.5  # both blink scores at or above this count as closed
     eyes_closed_toggle_s: float = 2.0  # hold both eyes closed this long to pause or resume
+    eyes_closed_gap_s: float = 0.15  # the closed-eyes timer survives dropouts this short
     eyes_closed_freeze_s: float = 0.25  # stop the cursor once both eyes have been closed this long
     admin_poll_s: float = 0.5  # how often to check for an administrator window
     watchdog_timeout_s: float = 1.5  # watchdog releases buttons after this much silence

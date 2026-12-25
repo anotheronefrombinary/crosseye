@@ -42,6 +42,7 @@ class Controller:
         self._last_face_t = -math.inf
         self._face_since: float | None = None
         self._closed_since: float | None = None
+        self._closed_last_t = -math.inf
         self._closed_fired = False
         self._expected: tuple[int, int] | None = None
         self._prev_expected: tuple[int, int] | None = None
@@ -132,18 +133,22 @@ class Controller:
         face = camera_ok and self._usable(sample)
 
         # Eyes-closed gesture: works in every state, and is the only thing that works while paused.
-        both_closed = False
-        if face and sample is not None:
-            both_closed = (
-                sample.blink_left >= sc.eyes_closed_score and sample.blink_right >= sc.eyes_closed_score
-            )
+        # A step without a new frame carries no information, and a single frame below the
+        # threshold (or a short tracking dropout) does not restart the count.
+        both_closed = (
+            face
+            and sample is not None
+            and sample.blink_left >= sc.eyes_closed_score
+            and sample.blink_right >= sc.eyes_closed_score
+        )
         if both_closed:
+            self._closed_last_t = t
             if self._closed_since is None:
                 self._closed_since = t
             if not self._closed_fired and t - self._closed_since >= sc.eyes_closed_toggle_s:
                 self._closed_fired = True
                 self._toggle(t)
-        else:
+        elif self._closed_since is not None and t - self._closed_last_t > sc.eyes_closed_gap_s:
             self._closed_since = None
             self._closed_fired = False
 
@@ -183,7 +188,11 @@ class Controller:
         # The physical mouse always wins.
         pos = self.adapter.cursor_pos()
         external = self.adapter.physical_mouse_activity()
-        if not external and self._expected is not None:
+        if not external and self.state is State.MOUSE_OVERRIDE:
+            # While the user has the mouse, any cursor change at all is theirs. Touchpads do
+            # not always show up as a physical device, and slow positioning moves few pixels.
+            external = self._expected is not None and pos != self._expected
+        elif not external and self._expected is not None:
             far = self._dist(pos, self._expected) > sc.cursor_mismatch_px
             far_prev = (
                 self._prev_expected is None or self._dist(pos, self._prev_expected) > sc.cursor_mismatch_px

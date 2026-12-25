@@ -7,18 +7,15 @@ the development laptop DirectShow reported 30 fps at 720p and delivered 10.
 
 from __future__ import annotations
 
-import os
 import threading
 import time
 from dataclasses import dataclass
 from typing import Any
 
-os.environ.setdefault("OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS", "0")  # much faster camera start
+import cv2
+import numpy.typing as npt
 
-import cv2  # noqa: E402
-import numpy.typing as npt  # noqa: E402
-
-from eyemouse.config import CameraConfig  # noqa: E402
+from eyemouse.config import CameraConfig
 
 
 @dataclass(frozen=True)

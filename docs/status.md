@@ -22,7 +22,7 @@ All M0 numbers are in `docs/m0-report.md`. Headlines: gaze p90 2.15 cm after cal
 - 44 fast tests and the 120 s no-network pipeline test pass; ruff and mypy clean.
 - Watchdog releases a held button when its parent process is killed or hangs (real processes, fake release action).
 - Whole pipeline runs with a fake camera: stays paused, makes no OS calls while paused.
-- Windows adapter on this machine: both displays found in physical pixels, hotkeys register, 20 own moves not flagged as physical, clean start and shutdown.
+- Windows adapter on this machine: both displays found in physical pixels, hotkeys register, clean start and shutdown.
 - Packaged build runs from a clean folder: model loads, one inference, watchdog works.
 
 ## M1: not verified (needs the user)

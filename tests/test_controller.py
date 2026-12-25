@@ -86,6 +86,29 @@ def test_eyes_closed_two_seconds_pauses_then_resumes_once_each():
     assert states == [State.ACTIVE, State.PAUSED, State.ACTIVE]
 
 
+def test_eyes_closed_gesture_survives_missing_frames_and_a_flicker():
+    c, _, _ = make()
+    t = activate(c)
+    for i in range(75):  # 2.5 s of closed eyes at 30 fps
+        if i % 10 == 5:
+            c.step(t, None, True)  # no new frame arrived in time: no information
+        elif i == 33:
+            c.step(t, FaceSample(t, True, 0, 0, 0, 0.45, 0.45), True)  # one frame just under the threshold
+        else:
+            c.step(t, FaceSample(t, True, 0, 0, 0, 0.9, 0.9), True)
+        t += 1 / FPS
+    assert c.state is State.PAUSED
+
+
+def test_eyes_reopened_for_a_quarter_second_restarts_the_count():
+    c, _, _ = make()
+    t = activate(c)
+    t = feed(c, t, 1.5, blink=(0.9, 0.9))
+    t = feed(c, t, 0.25)
+    feed(c, t, 1.5, blink=(0.9, 0.9))
+    assert c.state is State.ACTIVE
+
+
 def test_one_eye_closed_never_toggles_pause():
     c, _, _ = make()
     t = activate(c)
@@ -152,6 +175,22 @@ def test_physical_mouse_takes_over_then_control_resumes_after_idle():
     t = feed(c, t, 0.5, yaw=lambda t: -10 * t)
     assert len(ad.moves) == n  # still suspended
     t = feed(c, t, 1.0)
+    assert c.state is State.ACTIVE
+
+
+def test_slow_touchpad_use_keeps_control_suspended():
+    # Touchpads may not report as a physical device, and slow positioning moves 1 px per frame.
+    c, ad, _ = make()
+    t = activate(c)
+    ad.pos = (ad.pos[0] + 200, ad.pos[1])
+    t = feed(c, t, 0.1)
+    assert c.state is State.MOUSE_OVERRIDE
+    for _ in range(90):  # 3 s of 1 px per frame, well past the 0.8 s resume time
+        ad.pos = (ad.pos[0] + 1, ad.pos[1])
+        c.step(t, FaceSample(t, True), True)
+        t += 1 / FPS
+    assert c.state is State.MOUSE_OVERRIDE
+    feed(c, t, 1.0)
     assert c.state is State.ACTIVE
 
 
