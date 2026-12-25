@@ -115,9 +115,8 @@ def analyse(rec: dict[str, Arr], cfg: Config | None = None) -> dict[str, Any]:
         # Lowest safe threshold: clearly above everything that is not this gesture. If the
         # gesture itself is much stronger than that, sit halfway, so neither side is close.
         on = max(worst * 1.3, worst + 0.02, 0.05)
-        weak = levels[len(levels) // 5]  # one in five of the user's own gestures is weaker than this
-        if weak > on:
-            on = (on + weak) / 2
+        if levels[0] > on:  # even the user's weakest gesture is above it
+            on = (on + levels[0]) / 2
         on = round(on, 4)
         ch = ChannelConfig(on=on, off=round(on / 2, 4), hold_s=base.hold_s, lookback_s=base.lookback_s)
         detected = sum(_replay(t[i], sig[g][i], ch) >= 1 for i in pos)
@@ -151,10 +150,7 @@ def analyse(rec: dict[str, Arr], cfg: Config | None = None) -> dict[str, Any]:
     else:
         left = left_options[0] if left_options else "dwell"
     right_options = sorted((g for g in ("wink_right", "brow", "mouth") if ok(g) and g != left), key=rank)
-    if left == "wink_left":
-        right = "wink_right"
-    else:
-        right = right_options[0] if right_options else "none"
+    right = "wink_right" if left == "wink_left" else right_options[0] if right_options else "none"
     result["chosen"] = {"left": left, "right": right}
     result["note"] = (
         "Thresholds were set on this same recording, so these rates are the best case. "
