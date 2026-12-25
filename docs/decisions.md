@@ -53,3 +53,19 @@ Newest last. Numbers are measured on this machine unless a source is given.
 ## 2026-12-25: capture backend
 
 - Media Foundation delivers 29 fps at 1280x720 on this camera; DirectShow delivers 10 fps at the same size, with or without an MJPG request. The capture layer must measure the delivered frame rate per mode and not trust the reported value (both report 30).
+
+## 2026-12-25: user decisions after M0 ("do what you recommend")
+
+- **Gaze stays in the plan, behind a hard gate in M3.** The M3 calibration makes the user vary head pose and distance while fixating, so the model sees posture changes; the app detects drift and offers a top-up.
+  - **Gate, fixed now:** p90 error of 6 cm or less in both "move and return" and "10 minutes later" rounds, in a fresh session that was not used for tuning, with the M0 error definition.
+  - Gaze jumps switch off whenever the head pose is outside the range seen in calibration.
+  - If the gate fails, gaze ships off by default and v1 is a head mouse with gaze marked experimental.
+- **Click gesture is chosen per user at calibration, not assumed to be winks.** This changes the default in `docs/brief.md` section 3 (the brief itself is left as the user wrote it). Calibration measures winks, eyebrow raise and mouth open and proposes the most reliable.
+  - The M0 gesture result is provisional: 10 trials each, and the non-gesture data contained no talking, yawning, smiling or looking up. M2 calibration must include those before proposing a default.
+
+## 2026-12-25: M1 choices
+
+- Eyes-closed pause gesture, checked on M0 recordings: the longest stretch with both blink scores above 0.5 was 0.78 s (during right winks) and 0.60 s in the rest minute. A 2 s hold has margin on this data. Looking at the keyboard for several seconds was not in the data; it is in the M1 user test.
+- Head yaw sign: in the M0 calibration, yaw was higher when the user faced screen-left (correlation -0.65 with target x). Cursor x therefore moves with minus yaw. To be confirmed live by the user; both axes have an invert setting.
+- Head pose noise with the head still: 0.02 to 0.03 degrees frame to frame, 0.05 to 0.07 degrees around a trend (M0 gaze recording, rounds A and C).
+- PySide6 is not added in M1: the M1 app is a console program with sounds. The window-based state indicator is M4.

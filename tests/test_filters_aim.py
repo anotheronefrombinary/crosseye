@@ -1,0 +1,121 @@
+import math
+
+import pytest
+
+from eyemouse.config import AimConfig
+from eyemouse.core.filters import OneEuroFilter
+from eyemouse.core.head_aim import JoystickAim, RelativeAim, make_aim
+
+
+def run(aim, fps, seconds, yaw_fn, pitch_fn=lambda t: 0.0):
+    x = y = 0.0
+    n = int(seconds * fps)
+    for i in range(n + 1):
+        t = i / fps
+        dx, dy = aim.update(t, yaw_fn(t), pitch_fn(t))
+        x += dx
+        y += dy
+    return x, y
+
+
+def test_one_euro_converges_and_reduces_noise():
+    f = OneEuroFilter(1.0, 0.0, 1.0)
+    out = [f(i / 30, 5.0 + (0.05 if i % 2 else -0.05)) for i in range(120)]
+    assert abs(out[-1] - 5.0) < 0.02
+    assert max(out[60:]) - min(out[60:]) < 0.03  # input swings 0.1
+
+
+def test_one_euro_same_result_at_15_and_60_fps():
+    def final(fps):
+        f = OneEuroFilter(1.2, 0.12, 1.0)
+        v = 0.0
+        for i in range(int(2 * fps) + 1):
+            t = i / fps
+            v = f(t, 10.0 * min(t, 1.0))  # ramp for 1 s, then hold
+        return v
+
+    assert final(15) == pytest.approx(final(60), abs=0.1)
+
+
+def test_relative_still_head_with_jitter_does_not_move():
+    aim = RelativeAim(AimConfig())
+    x, y = run(aim, 30, 5, lambda t: 3.0 + 0.03 * math.sin(40 * t), lambda t: 0.03 * math.cos(37 * t))
+    assert (x, y) == (0.0, 0.0)
+
+
+def test_relative_direction_user_right_is_cursor_right_and_nod_down_is_down():
+    # Measured in M0: facing screen-right lowers yaw; nodding down raises pitch.
+    x, _ = run(RelativeAim(AimConfig()), 30, 1, lambda t: -10.0 * t)
+    assert x > 0
+    _, y = run(RelativeAim(AimConfig()), 30, 1, lambda t: 0.0, lambda t: 5.0 * t)
+    assert y > 0
+
+
+def test_relative_invert_flags_for_mirrored_setups():
+    x, y = run(
+        RelativeAim(AimConfig(invert_x=True, invert_y=True)), 30, 1, lambda t: -10.0 * t, lambda t: 5.0 * t
+    )
+    assert x < 0 and y < 0
+
+
+def test_relative_slow_movement_gives_pixel_level_control():
+    # 0.5 degrees over 2 seconds: slow. Expect a few pixels, not tens.
+    x, _ = run(RelativeAim(AimConfig()), 30, 2.5, lambda t: -0.25 * min(t, 2.0))
+    assert 1.0 < x < 6.0
+
+
+def test_relative_fast_movement_crosses_far():
+    # 15 degrees in 0.4 s with a natural speed profile: fast. Expect most of a 1920 px screen.
+    def yaw(t):
+        return -15.0 * (0.5 - 0.5 * math.cos(math.pi * min(t / 0.4, 1.0)))
+
+    x, _ = run(RelativeAim(AimConfig()), 30, 2.0, yaw)
+    assert x > 900
+
+
+@pytest.mark.parametrize("mode", ["relative", "joystick"])
+def test_same_travel_at_15_and_60_fps(mode):
+    def yaw(t):
+        return -8.0 * min(t / 0.8, 1.0)
+
+    a, _ = run(make_aim(AimConfig(mode=mode)), 15, 2.0, yaw)
+    b, _ = run(make_aim(AimConfig(mode=mode)), 60, 2.0, yaw)
+    assert a > 50 and b > 50
+    assert a == pytest.approx(b, rel=0.15)
+
+
+def test_frame_drop_does_not_cause_a_jump():
+    aim = RelativeAim(AimConfig())
+    run(aim, 30, 1, lambda t: 0.0)
+    # 1 s without frames while the head turned 10 degrees: no movement for that gap.
+    dx, dy = aim.update(2.0, -10.0, 0.0)
+    assert (dx, dy) == (0.0, 0.0)
+    dx, dy = aim.update(2.033, -10.0, 0.0)
+    assert (dx, dy) == (0.0, 0.0)
+
+
+def test_tracking_glitch_is_ignored():
+    aim = RelativeAim(AimConfig())
+    run(aim, 30, 1, lambda t: 0.0)
+    assert aim.update(1.05, 35.0, 0.0) == (0.0, 0.0)  # impossible 35 degree step
+
+
+def test_joystick_dead_zone_and_speed():
+    aim = JoystickAim(AimConfig(mode="joystick"))
+    x, _ = run(aim, 30, 2, lambda t: 0.0 if t < 0.1 else -1.0)  # inside the 1.2 degree dead zone
+    assert x == 0.0
+    aim = JoystickAim(AimConfig(mode="joystick"))
+    x, _ = run(aim, 30, 3, lambda t: 0.0 if t < 0.1 else -2.2)  # 1 degree outside
+    assert 100 < x < 200  # about 60 px/s for about 2.9 s
+
+
+def test_joystick_returning_to_neutral_stops():
+    aim = JoystickAim(AimConfig(mode="joystick"))
+    run(aim, 30, 1, lambda t: 0.0 if t < 0.1 else -5.0)
+    tail = [aim.update(1.0 + i / 30, 0.0, 0.0) for i in range(1, 90)]
+    assert tail[-1] == (0.0, 0.0)
+
+
+def test_make_aim_rejects_unknown_mode():
+    with pytest.raises(ValueError):
+        make_aim(AimConfig(mode="nope"))

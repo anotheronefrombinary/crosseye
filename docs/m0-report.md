@@ -13,6 +13,8 @@ Error = distance between the target and the mean prediction over a 300 ms fixati
 - Round C, 10 minutes later: median 2.95 cm, p90 7.23 cm (52 windows). **Fails the 6 cm rule.** Head had changed by about 4 degrees of pitch and 2 cm in height; distance was back within 1.4 cm.
 - "Eyes only" model, for information: p90 7.05 / 10.48 / 10.25 cm in A / B / C.
 
+Correction added after a second look at the recording: the head pose changed part-way through calibration. For the first four calibration points yaw was about -1 degree and pitch 6 to 14 degrees; for the last five yaw was 5.5 to 10 degrees and pitch about 6 to 7, whatever the target. Three of the first four targets were on the right side, so in this calibration head pose was partly confounded with target position. Two numbers fit that: leaving one calibration point out gave 8.39 cm against 1.01 cm in round A, and round B's error is almost entirely an 18.8 cm horizontal offset. So this session does not separate "the method cannot handle posture change" from "this calibration taught the model a wrong head-pose effect". Nothing was re-tuned on this data.
+
 Reading: gaze is accurate while posture matches calibration and degrades when it does not. During calibration the head moved a little (3.7 degrees yaw spread, 4.5 cm distance spread), which is why head features helped in round A; it was not enough to cover a 23 cm change.
 
 Exploratory only (variants tried on the validation data after seeing it, so not evidence): no variant of feature set or ridge strength passed round B; the best reached about median 6, p90 9 cm in B and p90 6.4 to 7.6 cm in C.
@@ -50,7 +52,7 @@ Run 1 (10 fps) is not counted; see `docs/decisions.md`.
 
 ## What limits the result
 
-- Gaze: the method. A regression calibrated in one posture does not know how eye features change with distance and head pose. Camera and light were not the limit in round A.
+- Gaze: most likely the calibration procedure and method together (see the correction in section 1). Camera and light were not the limit in round A. Whether a calibration that deliberately varies posture fixes it is not measured.
 - Winks: the user. Both eyes close together in a share of attempts. A better detector cannot recover trials where the two eyes did the same thing.
 
 ## Not measured
