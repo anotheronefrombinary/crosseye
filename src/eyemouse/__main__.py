@@ -73,6 +73,13 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_calibrate(args: argparse.Namespace) -> int:
+    from eyemouse.calibrate import cmd_calibrate as run
+
+    cfg = Config()
+    return run(args, dataclasses.replace(cfg, camera=dataclasses.replace(cfg.camera, index=args.camera)))
+
+
 def cmd_selfcheck(_args: argparse.Namespace) -> int:
     """No camera and no mouse: proves the model and libraries load. Used to test packaged builds."""
     import cv2
@@ -163,6 +170,11 @@ def main() -> int:
     p.add_argument("--targets", type=int, default=100)
     p.add_argument("--note", default="", help="lighting, glasses, distance: free text for the report")
     p.set_defaults(fn=None)
+
+    p = sub.add_parser("calibrate", help="measure your blinks, winks and other gestures (about 4 minutes)")
+    p.add_argument("--camera", type=int, default=0)
+    p.add_argument("--dry-run", action="store_true", help="show the result without saving it")
+    p.set_defaults(fn=cmd_calibrate)
 
     p = sub.add_parser("selfcheck", help="check that the model and libraries load (no camera, no mouse)")
     p.set_defaults(fn=cmd_selfcheck)
