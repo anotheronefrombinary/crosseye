@@ -1,0 +1,134 @@
+{
+  "file": "m0\\out\\wink.npz",
+  "camera": {
+    "width": 1280,
+    "height": 720,
+    "reported_fps": 30.00003000003,
+    "backend": "DSHOW"
+  },
+  "frames": 2260,
+  "face_found_fraction": 1.0,
+  "label_check": {
+    "eyeBlinkLeft_minus_eyeBlinkRight_while_user_left_eye_closed": 0.272,
+    "result": "labels correct (blendshape Left = user's left)"
+  },
+  "trials_recorded": {
+    "blink": 20,
+    "left": 20,
+    "right": 20
+  },
+  "rule": "separable = every wink's own-side difference, held for 150 ms, is larger than the largest difference in any blink, any rest segment and the wrong side of any wink",
+  "signals": {
+    "blendshape difference (eyeBlinkLeft - eyeBlinkRight)": {
+      "per_phase": {
+        "blink": {
+          "n": 20,
+          "left_side_score_min_med_max": [
+            0.008,
+            0.021,
+            0.031
+          ],
+          "right_side_score_min_med_max": [
+            -0.021,
+            -0.008,
+            0.02
+          ]
+        },
+        "left": {
+          "n": 20,
+          "left_side_score_min_med_max": [
+            0.019,
+            0.209,
+            0.367
+          ],
+          "right_side_score_min_med_max": [
+            -0.024,
+            -0.015,
+            0.019
+          ]
+        },
+        "right": {
+          "n": 20,
+          "left_side_score_min_med_max": [
+            -0.016,
+            0.003,
+            0.024
+          ],
+          "right_side_score_min_med_max": [
+            0.007,
+            0.2,
+            0.283
+          ]
+        },
+        "rest": {
+          "segments": 25,
+          "score_max": 0.146
+        }
+      },
+      "winks_n": 40,
+      "non_winks_n": 85,
+      "weakest_wink_score": 0.007,
+      "strongest_non_wink_score": 0.146,
+      "margin": -0.139,
+      "winks_at_or_below_strongest_non_wink": 10,
+      "non_winks_at_or_above_weakest_wink": 49,
+      "separable": false
+    },
+    "eyelid opening difference (from landmarks)": {
+      "per_phase": {
+        "blink": {
+          "n": 20,
+          "left_side_score_min_med_max": [
+            -0.004,
+            0.013,
+            0.045
+          ],
+          "right_side_score_min_med_max": [
+            -0.023,
+            0.028,
+            0.079
+          ]
+        },
+        "left": {
+          "n": 20,
+          "left_side_score_min_med_max": [
+            0.039,
+            0.195,
+            0.454
+          ],
+          "right_side_score_min_med_max": [
+            -0.034,
+            -0.006,
+            0.026
+          ]
+        },
+        "right": {
+          "n": 20,
+          "left_side_score_min_med_max": [
+            -0.092,
+            -0.045,
+            -0.002
+          ],
+          "right_side_score_min_med_max": [
+            0.07,
+            0.378,
+            0.505
+          ]
+        },
+        "rest": {
+          "segments": 25,
+          "score_max": 0.14
+        }
+      },
+      "winks_n": 40,
+      "non_winks_n": 85,
+      "weakest_wink_score": 0.039,
+      "strongest_non_wink_score": 0.14,
+      "margin": -0.1,
+      "winks_at_or_below_strongest_non_wink": 9,
+      "non_winks_at_or_above_weakest_wink": 23,
+      "separable": false
+    }
+  },
+  "verdict": "STOP AND DISCUSS (overlap)"
+}

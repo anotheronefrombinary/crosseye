@@ -31,6 +31,7 @@ L_OUTER, L_INNER, L_IRIS = 263, 362, 473
 R_EAR = (33, 160, 158, 133, 153, 144)
 L_EAR = (263, 387, 385, 362, 380, 373)
 BS_BLINK_L, BS_BLINK_R = 9, 10  # eyeBlinkLeft, eyeBlinkRight (subject's side)
+BS_BROW_UP, BS_JAW_OPEN = 3, 25  # browInnerUp, jawOpen
 
 
 def set_dpi_aware() -> None:
@@ -58,22 +59,66 @@ def beep(freq: int = 880, ms: int = 120) -> None:
         pass
 
 
-def open_camera(index: int, width: int = 1280, height: int = 720, fps: int = 30) -> cv2.VideoCapture:
-    cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
+# Capture modes tried in order of preference. The first one that really delivers
+# 24 fps or more is used. Found on the first M0 run: asking this camera for 720p
+# gave 10 fps in any light, while its default mode gave about 29 fps.
+CAMERA_MODES = [
+    ("720p MJPG (DirectShow)", cv2.CAP_DSHOW, 1280, 720, "MJPG"),
+    ("720p (Media Foundation)", cv2.CAP_MSMF, 1280, 720, None),
+    ("480p MJPG (DirectShow)", cv2.CAP_DSHOW, 640, 480, "MJPG"),
+    ("camera default (DirectShow)", cv2.CAP_DSHOW, None, None, None),
+]
+MIN_FPS = 24.0
+
+
+def _open_mode(index: int, mode: tuple) -> tuple[cv2.VideoCapture | None, dict]:
+    name, backend, w, h, fourcc = mode
+    cap = cv2.VideoCapture(index, backend)
+    res = {"mode": name, "opened": cap.isOpened(), "fps": 0.0, "width": 0, "height": 0}
     if not cap.isOpened():
+        return None, res
+    if w:
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, w)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, h)
+    if fourcc:
+        cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*fourcc))
+    cap.set(cv2.CAP_PROP_FPS, 30)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+    for _ in range(8):  # warm-up
+        if not cap.read()[0]:
+            cap.release()
+            return None, res
+    start, n = time.perf_counter(), 0
+    while time.perf_counter() - start < 1.5:
+        if cap.read()[0]:
+            n += 1
+    res.update(fps=round(n / (time.perf_counter() - start), 1),
+               width=int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), height=int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
+    return cap, res
+
+
+def open_camera(index: int) -> tuple[cv2.VideoCapture, dict]:
+    """Open the camera in the best mode that really delivers MIN_FPS."""
+    probe = []
+    for mode in CAMERA_MODES:
+        cap, res = _open_mode(index, mode)
+        probe.append(res)
+        print(f"  camera mode {res['mode']}: {res['width']}x{res['height']} at {res['fps']} fps")
+        if cap is not None and res["fps"] >= MIN_FPS:
+            return cap, {"chosen": res, "probe": probe}
+        if cap is not None:
+            cap.release()
+    if not any(r["opened"] for r in probe):
         raise SystemExit(
             f"Camera {index} could not be opened. Close other apps that use the camera "
             "(Teams, Zoom, browser tabs, the Camera app) or try --camera 1."
         )
-    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
-    cap.set(cv2.CAP_PROP_FPS, fps)
-    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-    ok, _ = cap.read()
-    if not ok:
+    best = max(range(len(probe)), key=lambda i: probe[i]["fps"])
+    cap, res = _open_mode(index, CAMERA_MODES[best])
+    if cap is None:
         raise SystemExit(f"Camera {index} opened but delivered no frame. Is it in use by another app?")
-    return cap
+    print(f"  WARNING: no mode reached {MIN_FPS:.0f} fps; using {res['mode']}")
+    return cap, {"chosen": res, "probe": probe}
 
 
 @dataclass
@@ -93,7 +138,7 @@ class Tracker:
     """Camera + Face Landmarker. Frames go to the model UNMIRRORED."""
 
     def __init__(self, camera: int, keep_frame: bool = False) -> None:
-        self.cap = open_camera(camera)
+        self.cap, self.mode = open_camera(camera)
         self.keep_frame = keep_frame
         opts = vision.FaceLandmarkerOptions(
             base_options=BaseOptions(model_asset_path=str(MODEL)),
@@ -113,6 +158,8 @@ class Tracker:
             "height": int(c.get(cv2.CAP_PROP_FRAME_HEIGHT)),
             "reported_fps": float(c.get(cv2.CAP_PROP_FPS)),
             "backend": c.getBackendName(),
+            "mode": self.mode["chosen"]["mode"],
+            "probe": self.mode["probe"],
         }
 
     def read(self) -> Sample | None:
@@ -196,6 +243,10 @@ class FakeTracker:
                 bs[BS_BLINK_R] = 0.3
             if self.hint == "right":
                 bs[BS_BLINK_L] = 0.3
+        if 0.3 < age < 0.9 and self.hint == "mouth":
+            bs[BS_JAW_OPEN] = 0.7
+        if 0.3 < age < 0.9 and self.hint == "brow":
+            bs[BS_BROW_UP] = 0.7
         if self.hint == "hold_left":
             bs[BS_BLINK_L], bs[BS_BLINK_R] = 0.8, 0.2
         j = self.rng.normal(0, 0.05, 4)

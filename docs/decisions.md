@@ -36,3 +36,16 @@ Newest last. Numbers are measured on this machine unless a source is given.
 - Landmarks 33/133/468 are the subject's right eye and 263/362/473 the left, checked on a sample photo. `m0/wink.py` verifies left/right live with the user.
 - M0 uses OpenCV windows, not PySide6, because it is throwaway.
 - Working name stays "Eye Mouse" until the M5 name check. Existing uses found: `sspathak/eye-mouse`, `EvelKylenievel/eye_mouse`, a GazePointer feature.
+
+## 2026-12-25: after the first camera run
+
+- **Frame rate.** The scripts asked for 1280x720 and got 10 fps in both good light (brightness 121) and poor light (32), so light was not the cause. The network check used the camera's default mode and got 5155 frames in 180 s (28.6 fps). Cause: the capture mode. `open_camera` now tries modes in order and keeps the first that really delivers 24 fps or more. Which 720p mode works, if any, is not yet measured.
+- **Wink run 1 is not accepted as the M0 wink result**, because 10 fps gives one or two frames inside the 150 ms hold window. It is kept as evidence (`docs/evidence/wink_run1_10fps.report.json`).
+- What run 1 does show, at 10 fps, n = 20 per kind:
+  - Blinks: left/right difference never exceeded 0.1 in any frame of any of the 20 blinks.
+  - Left winks: in 4 of 20 the right eye closed as fully as the left (peak scores within 0.05), so they look like blinks. In the others the right eye still closed most of the way.
+  - Right winks: 3 of 20 looked like blinks.
+  - Rest minute: differences up to 0.26 for single frames and 0.146 sustained, when looking down or with the head pitched.
+- **Protocol changes for run 2, made before run 2 data exists:** wink prompts now say "close ONLY that eye, keep the other open"; 10 mouth openings and 10 eyebrow raises are added, scored the same way, to measure the alternatives the brief already requires.
+- **Screen size.** The user has no ruler. Using 34.5 x 21.5 cm, computed from the panel's 16.0 inch 16:10 specification; EDID reports 34 x 22 cm. Not confirmed by ruler; reports must say so.
+- **Network.** mediapipe 0.10.21 with real camera frames, 180 s, 4955 frames with a face: no sockets seen.

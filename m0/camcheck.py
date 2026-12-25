@@ -65,6 +65,7 @@ def main() -> int:
         **info,
         "frames": len(ts),
         "delivered_fps": round(1 / float(np.median(iv)), 1) if len(iv) else None,
+        "note": "delivered_fps here includes drawing the preview",
         "face_found_fraction": round(float(np.mean(faces)), 3) if faces else None,
         "brightness_mean_0_255": round(float(np.mean(bright)), 1) if bright else None,
         "distance_cm_median": round(pct(dist, 50), 1) if dist else None,

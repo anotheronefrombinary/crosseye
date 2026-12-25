@@ -1,0 +1,14 @@
+{
+  "mediapipe_version_of_this_env": "0.10.21",
+  "tested_python": ".venv\\Scripts\\python.exe",
+  "source": "camera 0",
+  "seconds": 180,
+  "polls": 4623,
+  "worker_exit_code": 0,
+  "worker_output": [
+    "WORKER_READY",
+    "WORKER_DONE frames=5155 faces=4955"
+  ],
+  "sockets_seen_first_second": {},
+  "stderr_lines_mentioning_clearcut": []
+}

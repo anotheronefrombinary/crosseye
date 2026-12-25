@@ -1,0 +1,20 @@
+{
+  "label": "poor",
+  "width": 1280,
+  "height": 720,
+  "reported_fps": 30.00003000003,
+  "backend": "DSHOW",
+  "frames": 600,
+  "seconds": 60,
+  "delivered_fps_mean": 10.0,
+  "frame_interval_ms_median": 96.1,
+  "frame_interval_ms_p95": 114.0,
+  "long_gaps_over_1.5x_median": 9,
+  "mediapipe_ms_median": 16.0,
+  "mediapipe_ms_p95": 35.3,
+  "own_python_feature_ms_median": 0.046,
+  "own_python_feature_ms_p95": 0.104,
+  "landmark_object_conversion": "included in mediapipe_ms",
+  "brightness_mean_0_255": 32.4,
+  "face_found_fraction": 1.0
+}

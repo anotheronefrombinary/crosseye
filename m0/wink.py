@@ -22,6 +22,8 @@ import numpy as np
 from common import (
     BS_BLINK_L,
     BS_BLINK_R,
+    BS_BROW_UP,
+    BS_JAW_OPEN,
     L_EAR,
     OUT,
     R_EAR,
@@ -77,12 +79,14 @@ def capture(args) -> Path:
         beep()
         blocks = [
             ("blink", "BLINK normally with both eyes", "Now 20 normal blinks, one per beep."),
-            ("left", "Wink your LEFT eye: close it for about half a second", "Now 20 LEFT winks, one per beep."),
-            ("right", "Wink your RIGHT eye: close it for about half a second", "Now 20 RIGHT winks, one per beep."),
+            ("left", "Close ONLY your LEFT eye for half a second. Keep the right eye open.", "Now 20 LEFT winks, one per beep."),
+            ("right", "Close ONLY your RIGHT eye for half a second. Keep the left eye open.", "Now 20 RIGHT winks, one per beep."),
+            ("mouth", "Open your mouth for half a second", "Now 10 mouth openings, one per beep."),
+            ("brow", "Raise your eyebrows for half a second", "Now 10 eyebrow raises, one per beep."),
         ]
         for phase, prompt, intro in blocks:
             phase_loop(tr, rec, w, h, [intro, "Keep both eyes open between beeps."], 5 * t, "")
-            for k in range(n):
+            for k in range(n if phase in ("blink", "left", "right") else max(n // 2, 1)):
                 beep()
                 act(phase)
                 phase_loop(tr, rec, w, h, [prompt, f"{k + 1} / {n}"], TRIAL_S, phase, k)
@@ -199,6 +203,24 @@ def analyse(path: Path) -> dict:
         else:
             entry["separable"] = "not measured"
         report["signals"][name] = entry
+    # Alternative gestures: does the score in its own trials stand clear of everything else?
+    report["alternative_gestures"] = {}
+    rest = phase == "rest"
+    for gname, col in (("mouth", BS_JAW_OPEN), ("brow", BS_BROW_UP)):
+        sc = np.where(face, d["bs"][:, col].astype(float), 0.0)
+        own = [sustained(t[m], sc[m]) for k in np.unique(trial[phase == gname]) for m in [(phase == gname) & (trial == k)]]
+        other = [sustained(t[m], sc[m]) for p in ("blink", "left", "right", "mouth", "brow") if p != gname
+                 for k in np.unique(trial[phase == p]) for m in [(phase == p) & (trial == k)]]
+        if rest.any():
+            seg = ((t[rest] - t[rest][0]) // TRIAL_S).astype(int)
+            other += [sustained(t[rest][seg == b], sc[rest][seg == b]) for b in np.unique(seg)]
+        report["alternative_gestures"][gname] = "not measured" if not own or not other else {
+            "trials_n": len(own), "other_segments_n": len(other),
+            "weakest_gesture_score": round(float(min(own)), 3),
+            "strongest_other_score": round(float(max(other)), 3),
+            "margin": round(float(min(own) - max(other)), 3),
+            "separable": min(own) > max(other),
+        }
     complete = all(report["trials_recorded"][p] >= 20 for p in ("blink", "left", "right")) and (phase == "rest").any()
     report["verdict"] = ("INCOMPLETE: fewer than 20 trials of each kind or no rest minute" if not complete
                          else "PASS (at least one signal separates cleanly)" if any_sep else "STOP AND DISCUSS (overlap)")
