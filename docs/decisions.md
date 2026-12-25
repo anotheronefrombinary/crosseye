@@ -113,3 +113,31 @@ User's words: relative "is more accurate but it's hard to drag the mouse, I near
 - Open: cause of "loses track sometimes"; whether to keep the cursor moving over administrator windows (current behaviour, stop and tell, stays until the user answers).
 - The user does not paste console output, so from M2 `run` and `benchmark` write a numeric session file to `reports/` (state changes with reason and time, click events, exit statistics; no images) that the agent reads.
 - The agent never starts `run` or `benchmark` from its own shell.
+
+## 2026-12-25: M2 clicks, built; nothing confirmed live yet
+
+**Wink detectors compared on the M0 recording** (20 left winks, 20 right winks, 20 blinks, 60 s rest, 10 mouth, 10 brow; events counted by replaying the real switch, not by peak scores). Three signals, each swept over 4 thresholds and 3 hold times:
+- Winner: **blendshape difference** (own eye minus other eye), threshold 0.07 held 70 ms: 19/20 left, 19/20 right, 0 false events.
+- Loser: **eyelid-opening difference from landmarks**: needs threshold 0.14 for 0 false events, and then finds 17/20 left, 19/20 right.
+- Loser: **average of the two**: at 0.10, 18/20 and 19/20 with 0 false; no better than the blendshape alone and one more thing to calibrate.
+- Limits: tuned and scored on the same 5 minutes of one person. At threshold 0.05 the same signal gives 2 to 4 false events, so the margin is thin. This user's winks close the other eye to 0.33 to 0.65 as well; several are close to blinks. The 50-per-eye and 30-minute tests are not done.
+
+**How far a gesture moves the cursor** (M0 recording replayed through the balanced relative aim; not a pointing task): left wink median 2 px, worst 6; right wink median 5, worst 351; mouth median 258; brow median 222. Head angle change during the gesture: wink about 1 degree, mouth and brow about 5. So the click must not use the cursor position at confirmation.
+
+**Design, as built**
+- A wink is the difference between the eyes held for 70 ms, with hysteresis; all timing is in seconds, never frames.
+- At confirmation the cursor goes back to where it was 0.15 s before the gesture began (0.3 s for mouth and brow), stays there during the gesture and for 0.2 s after, and the aim restarts. These three times are starting values, not measured.
+- One click machine: a short press clicks when it ends; a second within the system double-click time (read from Windows) is sent at the same position; 0.8 s grabs; the next press drops and does not click. Right click never drags.
+- Closing both eyes: a wink in progress stops the both-eyes timer, and a both-eyes closure that began first can never turn into a wink. So the pause gesture sends no click.
+- Leaving the active state for any reason releases the button and forgets a drag.
+- Alternatives: mouth, eyebrows, dwell (1 s within 14 px, fires once until the cursor leaves), keyboard (Ctrl+Alt+K). Any source can be given to left or right click (`--left-click`, `--right-click`, or the saved profile).
+- **Clicks are off by default** until calibration or an explicit option turns them on.
+
+**Calibration (`eyemouse calibrate`, about 4 minutes, hands-free)** records normal behaviour (talking, smiling, looking up and down), 8 blinks, 3 holds of both eyes closed, 10 winks per eye, 8 mouth, 8 brow. For each gesture the threshold is set above the strongest other behaviour (1.3 times, at least +0.02), or halfway to the user's weakest gesture when that is higher. A gesture is usable at 90% or more detected and no false event in the rest of the recording. Left click: winks if both eyes are usable, else the best other gesture, else dwell. Saved to `%APPDATA%\EyeMouse\profile.json`; the numeric recording goes to `reports/`. Run on the M0 recording it gives 18/20 and 19/20 winks, 10/10 mouth and brow, no false events, and chooses winks.
+
+**Benchmark with clicks, protocol fixed before results:** as the M1 protocol, but a target is selected by a left click inside it; a left click outside is a wrong click and the trial continues; 15 s timeout is a miss.
+
+**Open risks to check in the first live session**
+- Whether our own button events are reported by Windows as physical mouse use (they would suspend control after each click). The session file records any takeover that follows a click.
+- Whether an uneven closing of both eyes starts a drag before the pause.
+- Whether mouth and brow clicks land on target despite the head movement they cause.

@@ -4,7 +4,11 @@ Updated 2026-12-25.
 
 ## Current milestone
 
-**M2, clicks: in progress.** M1 was closed by the user ("continue") with several measurements still missing; they are listed in `docs/decisions.md` and below.
+**M2, clicks: built, waiting for the user's live test.** No click has been made on the real mouse yet. M1 was closed by the user ("continue") with several measurements missing (listed in `docs/decisions.md`).
+
+Verified by the agent, without camera or real mouse: 105 fast tests (blink, slow blink, each wink, partly closed second eye, double, long wink and drop, face lost and physical mouse during a drag, dropped frames, 15 and 60 fps, pause gesture sends no click, nothing while paused, remapped eyes, mouth, key, dwell), lint and types clean; calibration analysis run on the M0 recording.
+
+Not verified: everything with a face. User script: `uv run eyemouse calibrate`, then `uv run eyemouse run`, then `uv run eyemouse benchmark --note "..."`. The agent reads `reports/` afterwards; it never starts `run` or `benchmark` itself.
 
 ## Machine
 

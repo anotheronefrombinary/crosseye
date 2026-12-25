@@ -10,7 +10,9 @@ At the start of every session read `docs/brief.md`, `docs/status.md` and this fi
 - Tests: `uv run pytest` (fast) and `uv run pytest -m slow` (120 s no-network check)
 - Lint and types: `uv run ruff check src tests`, `uv run ruff format src tests`, `uv run mypy`
 - Run: `uv run eyemouse run [--aim relative|joystick|absolute]` (the user runs it; it opens the camera and moves the mouse)
-- Benchmark: `uv run eyemouse benchmark --mode head --note "..."`
+- Calibrate click gestures: `uv run eyemouse calibrate` (user only; saves `%APPDATA%\EyeMouse\profile.json`)
+- Benchmark: `uv run eyemouse benchmark --note "..."` (user only; never start `run` or `benchmark` from the agent's shell)
+- Results the user produced are in `reports/` (session, calibration and benchmark files, numbers only)
 - Packaged build: `.\packaging\build.ps1`, then `build\dist\eyemouse\eyemouse.exe selfcheck`
 - M0 scripts in `m0/` are throwaway and kept only as a record
 

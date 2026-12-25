@@ -63,3 +63,16 @@ def test_running_pipeline_opens_no_network_connection():
     stop.set()
     th.join(2)
     assert seen == set(), f"network sockets opened: {seen}"
+
+
+def test_session_file_holds_events_and_numbers_only(tmp_path):
+    rt, _, _ = make_runtime()
+    rt.controller.request_toggle()
+    rt.run(seconds=1.5)
+    out = rt.write_session(tmp_path)
+    import json
+
+    body = json.loads(out.read_text(encoding="utf-8"))
+    assert [e["to"] for e in body["events"] if e["event"] == "state"][:2] == ["active", "face lost"]
+    assert body["events"][1]["why"] == "no face found in the picture"
+    assert body["click"]["left"] == "none"
