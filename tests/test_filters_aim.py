@@ -234,6 +234,33 @@ def test_prism_landing_candidates_leave_less_behind_after_a_jump_and_slow_return
     assert left_over(landing) < 0.5 * left_over("now")
 
 
+@pytest.mark.parametrize("landing", ["sustained", "distance"])
+def test_prism_landing_candidates_forget_the_movement_on_a_hold_and_at_rest(landing):
+    from eyemouse.config import PRISM_LANDINGS
+
+    def fast(aim):
+        t, yaw = 0.0, 0.0
+        aim.update(t, yaw, 0.0)
+        for _ in range(12):  # 10 degrees at 25 deg/s
+            t += 1 / 30
+            yaw += 25 / 30
+            aim.update(t, yaw, 0.0)
+        return t, yaw
+
+    aim = make_aim(AimConfig(mode="prism", prism=PRISM_LANDINGS[landing]))
+    t, yaw = fast(aim)
+    assert aim._share > 0.5
+    aim.hold(t + 1 / 30, yaw, 0.0)  # a gesture holds the cursor
+    assert aim._share == 0.0 and aim._run == 0.0
+
+    aim = make_aim(AimConfig(mode="prism", prism=PRISM_LANDINGS[landing]))
+    t, yaw = fast(aim)
+    for _ in range(60):  # the head comes to rest
+        t += 1 / 30
+        aim.update(t, yaw, 0.0)
+    assert aim._share == 0.0 and aim._run == 0.0
+
+
 def test_prism_landing_now_is_the_unchanged_default():
     from eyemouse.config import PRISM_LANDINGS, PrismAimConfig
 

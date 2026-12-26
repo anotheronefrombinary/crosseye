@@ -9,23 +9,24 @@ Updated 2026-12-26.
 Head aiming (2026-12-26, from existing recordings only, details in `docs/decisions.md`):
 - Both dwell benchmarks were rebuilt exactly from their frame logs. The cursor leaves a target mostly by shooting straight through it (31 of 40 exits with prism, 22 of 35 with even); a blink was near 1 exit in each run.
 - Cause: the gain follows head speed at once, so a quick correction of about a degree lurches (46 px/s, then 681 px/s).
-- Two candidates behind `--landing sustained` and `--landing distance`; the default (`now`) is unchanged. In replay `distance` halves the lurch and the blink leftover; replay has been wrong three times, so only the user's benchmark counts.
+- Two candidates behind `--landing sustained` and `--landing distance`; the default (`now`) is unchanged. In replay `distance` halves the lurch; it leaves less after a blink on 7 blinks and changes nothing on 17; replay has been wrong three times, so only the user's benchmark counts.
 - The blink shift is in the network's landmarks, not in the pose fit (one recording). Subtracting it stays rejected.
 
 Clicks (unchanged since the last round): held-wink click built, nothing confirmed live. Open question to the user: in session 140049 the left eye was closed for 1.7 s and 3.1 s. On purpose? Also open: keep the double-click rule (a second held wink within 1 s on the same spot)?
 
 Known, not fixed: a blink leaves the cursor a little off; with the head tilted back the blink scores stay high (cursor freezes, can pause); session 140049 ran slow, cause not found; drift between head and cursor over time.
 
-Verified by the agent, without camera or real mouse, on the last commit of 2026-12-26: `uv run pytest -q` 166 passed, 1 deselected; `uv run ruff check src tests` all checks passed; `uv run mypy` no issues in 21 source files. The packaged build has not been rebuilt since M1.
+Verified by the agent, without camera or real mouse, on the last commit of 2026-12-26: `uv run pytest -q` 168 passed, 1 deselected; `uv run ruff check src tests` all checks passed; `uv run mypy` no issues in 21 source files; the 120 s no-network test passed. The packaged build has not been rebuilt since M1.
 
 User's next script:
 1. `uv run eyemouse benchmark --seed 7 --targets 40 --log --left-click none --note "now"`
 2. `uv run eyemouse benchmark --seed 7 --targets 40 --log --left-click none --landing distance --note "distance"`
 3. `uv run eyemouse benchmark --seed 7 --targets 40 --log --left-click none --landing sustained --note "sustained"`
-4. Five minutes of ordinary use with the one that felt best: `uv run eyemouse run --log --landing <name>`
-5. Still owed from the last round: `uv run eyemouse calibrate`, then clicking, a double click and a drag
+4. `now` once more (same command as 1, note "now again"): the difference between the two `now` runs is the noise
+5. Five minutes of ordinary use with the one that felt best: `uv run eyemouse run --log --landing <name>`
+6. Still owed from the last round: `uv run eyemouse calibrate`, then clicking, a double click and a drag
 
-Next for the agent: the gaze pass/fail test (M3 gate), one recording session with landmarks at several head poses, which the blink question needs as well.
+Not started: the gaze pass/fail test (M3 gate). It needs one recording session with landmarks at several head poses, which the blink question needs as well.
 
 Atlas still cannot run on this machine (import-isolation guard); work is done directly.
 

@@ -351,16 +351,21 @@ Exits from a target before the 0.6 s dwell completed:
 
 Replay on the same recorded head movement. It shows what each mapping does with the movements the user made under the old one, not what the user would do with it; three replay predictions have failed live before.
 
-| candidate | the 33 lurches: cursor travel in 0.25 s, median px | top speed, median px/s | 39 long approaches: distance covered against now, median / lowest tenth | cursor left after a cued blink, median px (4 and 3 blinks) |
+| candidate | the 33 lurches: cursor travel in 0.25 s, median px | top speed, median px/s | 39 long approaches: distance covered against now, median / lowest tenth | cursor left after a cued blink, median px (4, 3 and 17 blinks) |
 |---|---|---|---|---|
-| now | 101 | 1097 | 1.00 / 1.00 | 10.7, 6.8 |
-| wide (full gain at 20 deg/s) | 68 | 682 | 0.73 / 0.60 | 5.2, 5.1 |
-| sustained 0.2 s | 100 | 928 | 0.98 / 0.88 | 8.2, 6.7 |
-| sustained 0.3 s | 86 | 910 | 0.93 / 0.73 | 6.9, 6.0 |
-| sustained 0.5 s | 69 | 654 | 0.83 / 0.62 | 4.8, 5.3 |
-| distance 0.5 to 2 deg | 84 | 903 | 0.99 / 0.87 | 2.6, 3.8 |
-| distance 1 to 3 deg | 56 | 575 | 0.96 / 0.66 | 2.6, 3.8 |
+| now | 101 | 1097 | 1.00 / 1.00 | 10.7, 6.8, 2.5 |
+| wide (full gain at 20 deg/s) | 68 | 682 | 0.73 / 0.60 | 5.2, 5.1, 2.5 |
+| sustained 0.2 s | 100 | 928 | 0.98 / 0.88 | 8.2, 6.7, 2.5 |
+| sustained 0.3 s | 86 | 910 | 0.93 / 0.73 | 6.9, 6.0, 2.5 |
+| sustained 0.5 s | 69 | 654 | 0.83 / 0.62 | 4.8, 5.3, 2.5 |
+| distance 0.5 to 2 deg | 84 | 903 | 0.99 / 0.87 | 2.6, 3.8, 2.5 |
+| distance 1 to 3 deg | 56 | 575 | 0.96 / 0.66 | 2.6, 3.8, 2.5 |
 
+- Blink columns: the two calibration recordings (4 and 3 usable blinks) and the M0 recording (17). On the 17 no candidate changes anything (median 2.5 px, p90 6.6 px for all): those blinks shift the angle by about 0.2 deg and never leave the slow gain. So: less left over on 7 blinks, no change on 17.
+- Where the cursor was before a lurch (logged, not replayed): 0.2 s before the entry a median 63 px from the centre (23 of 33 within 100 px, 1 beyond 200 px); 0.5 s before, 69 px. Logged cursor speed 56 px/s in the 0.1 to 0.3 s before and 478 px/s at the entry. So most are a correction of about 60 px that went about 115 px. The entries were picked for being short, so part of the speed jump is by selection. With `distance` the same 63 px needs about 2.5 deg of head movement, where the lurch did it in about 1.5: the user may fall short instead.
+- The earlier dwell runs with the relative mode gave 3.69 s and 5.58 s on different days, code and seeds, so the run-to-run spread is not known. The user script repeats `now` at the end for that.
+- Side effect of both candidates: the slow start of every movement puts the cursor further behind the head, and at the 4 deg limit the cursor follows one to one, which is a lurch of its own. Replayed on three live sessions, the cursor is behind the head by a median 0.5 to 0.7 deg now, 0.8 to 1.5 deg with `distance` and 1.6 to 2.2 deg with `sustained`; at the limit in 0 to 0.9% of frames now, 0 to 2.5% with `distance`, 3.6 to 9.5% with `sustained`. A test caught it: after a fast 10 deg movement `sustained` gave a following 1.5 deg correction the full gain. `sustained` is therefore the weaker candidate before any live trial.
+- `_share` and `_run` are cleared when the head stands still (inside the dead band) and on a hold, so a movement after a gesture starts fine.
 - Rejected without building a switch: wide (pays most on long movements for the same effect), sustained 0.2 and 0.3 s, distance 0.5 to 2 deg (little effect on the lurches).
 - To the user: sustained 0.5 s and distance 1 to 3 deg, each against "now" on the seed-7 benchmark. Nothing here is confirmed with a camera. No default changes before the user has tried them.
 - Not looked at yet: the 6 exits per run with the head nearly still; drift over time; the head tilted back.

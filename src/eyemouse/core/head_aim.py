@@ -191,6 +191,10 @@ class PrismAim(_Base):
         self._offset = (0.0, 0.0)
         self._share = self._run = 0.0
 
+    def hold(self, t: float, yaw: float, pitch: float) -> None:
+        super().hold(t, yaw, pitch)
+        self._share = self._run = 0.0  # whatever comes after a hold is a new movement
+
     @property
     def offset_deg(self) -> tuple[float, float]:
         return self._offset
@@ -208,6 +212,7 @@ class PrismAim(_Base):
         oy, op = fy - ay, fp - ap
         dist = math.hypot(oy, op)
         if dist <= c.dead_band_deg:
+            self._share = self._run = 0.0  # the head stands still: the next movement starts fine
             return 0.0, 0.0
         k = (dist - c.dead_band_deg) / dist
         dyaw, dpitch = oy * k, op * k
