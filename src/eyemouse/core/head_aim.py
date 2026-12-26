@@ -174,10 +174,13 @@ class PrismAim(_Base):
         super().__init__(cfg)
         self._anchor: tuple[float, float] | None = None
         self._offset = (0.0, 0.0)
+        self._share = 0.0  # how far the gain is between slow (0) and full (1)
+        self._run = 0.0  # degrees travelled in the current movement
 
     def _on_restart(self) -> None:
         # After a gap in the samples the cursor normally starts again from where it stands.
         # With keep_aligned the anchor stays, so the head movement made during the gap counts.
+        self._share = self._run = 0.0
         if not self.cfg.keep_aligned:
             self._anchor = None
             self._offset = (0.0, 0.0)
@@ -186,6 +189,7 @@ class PrismAim(_Base):
         super().reset()
         self._anchor = None
         self._offset = (0.0, 0.0)
+        self._share = self._run = 0.0
 
     @property
     def offset_deg(self) -> tuple[float, float]:
@@ -195,7 +199,7 @@ class PrismAim(_Base):
         f = self._filtered(t, yaw, pitch)
         if f is None:
             return 0.0, 0.0
-        fy, fp, _dt = f
+        fy, fp, dt = f
         if self._anchor is None:
             self._anchor = (fy, fp)
             return 0.0, 0.0
@@ -211,7 +215,17 @@ class PrismAim(_Base):
 
         speed = math.hypot(self._fy.speed, self._fp.speed)
         s = (speed - c.speed_slow_deg_s) / (c.speed_fast_deg_s - c.speed_slow_deg_s)
-        scale = c.slow_scale + (1.0 - c.slow_scale) * min(max(s, 0.0), 1.0)
+        s = min(max(s, 0.0), 1.0)
+        if c.run_full_deg > 0.0:
+            # The start of every movement is fine, however quick it is.
+            self._run = self._run + math.hypot(dyaw, dpitch) if speed > c.speed_slow_deg_s else 0.0
+            ramp = (self._run - c.run_start_deg) / (c.run_full_deg - c.run_start_deg)
+            s = min(s, max(ramp, 0.0))
+        if c.rise_s > 0.0:
+            # Speed has to last before it counts; slowing down counts at once.
+            s = min(s, self._share + dt / c.rise_s)
+        self._share = s
+        scale = c.slow_scale + (1.0 - c.slow_scale) * s
         my, mp = dyaw * scale, dpitch * scale  # what the cursor follows, in degrees
         ox, oq = self._offset[0] + dyaw - my, self._offset[1] + dpitch - mp
         # Never further behind than the limit: beyond it the cursor follows one to one.

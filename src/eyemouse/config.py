@@ -58,6 +58,26 @@ class PrismAimConfig:
     recover_share: float = 0.5  # while fast: extra movement, as a share of the head movement
     dead_band_deg: float = 0.03
     vertical_scale: float = 1.3
+    # Two candidates against the lurch at the target (docs/decisions.md, 2026-12-26): a short
+    # head movement of a degree or so reaches 8 deg/s for a moment, and the gain followed it at
+    # once (cursor 46 px/s, then 681 px/s, measured). Both are off at 0, which is the behaviour
+    # before them.
+    # "sustained": the gain may rise from slow to full no faster than over this many seconds
+    # of fast movement. It falls at once.
+    rise_s: float = 0.0
+    # "distance": the gain stays slow for the first `run_start_deg` degrees of a movement and
+    # reaches full at `run_full_deg`. A movement ends when the head is slower than
+    # speed_slow_deg_s.
+    run_start_deg: float = 0.0
+    run_full_deg: float = 0.0
+
+
+# The landing candidates by name, for the command line.
+PRISM_LANDINGS: dict[str, PrismAimConfig] = {
+    "now": PrismAimConfig(),
+    "sustained": PrismAimConfig(rise_s=0.5),
+    "distance": PrismAimConfig(run_start_deg=1.0, run_full_deg=3.0),
+}
 
 
 @dataclass(frozen=True)

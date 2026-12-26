@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from eyemouse.config import CLICK_SOURCES, RELATIVE_PROFILES, Config
+from eyemouse.config import CLICK_SOURCES, PRISM_LANDINGS, RELATIVE_PROFILES, Config
 from eyemouse.profile import apply_profile, load_profile
 
 
@@ -23,6 +23,7 @@ def _config(args: argparse.Namespace) -> Config:
         invert_x=args.invert_x,
         invert_y=args.invert_y,
         relative=RELATIVE_PROFILES[args.profile],
+        prism=PRISM_LANDINGS[args.landing],
         keep_aligned=args.keep_aligned,
         eye_hold_on=0.15 if args.eye_hold else 0.0,
     )
@@ -155,6 +156,14 @@ def main() -> int:
             choices=sorted(RELATIVE_PROFILES),
             default="balanced",
             help="how quickly the relative mode speeds up with head speed",
+        )
+        p.add_argument(
+            "--landing",
+            choices=sorted(PRISM_LANDINGS),
+            default="now",
+            help="prism only, trial: when the cursor may go fast. now = as soon as the head does; "
+            "sustained = only after the head has been fast for half a second; distance = only "
+            "after the first degree of a movement",
         )
         p.add_argument(
             "--keep-aligned",

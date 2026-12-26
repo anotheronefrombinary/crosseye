@@ -316,3 +316,51 @@ User, after three runs (prism; prism without the blink hold; prism with `--keep-
 - Seven live sessions replayed with those thresholds (859 s active, unlabelled: it is not known whether the user winked on purpose): left wink 0 clicks and 2 grabs (session 140049 at 54 s and 144 s, left eye closed 1.7 s and 3.1 s at the rest pose); right wink 10 right clicks. With the right threshold at 0.15: 2. The target is at most 1 accidental click in 10 minutes, so this user's right wink does not pass on this data; the left one depends on what those two closures were.
 - Not measured: any held-wink click on the real mouse, the tick, drags, double clicks, 50 winks per eye, 30 minutes of reading.
 
+
+## 2026-12-26: why the cursor slips off targets: the gain lurches; two landing candidates
+
+User: aiming "is not as efficient as it should", asked what is left to improve with the head alone. No new recording; everything below is from the recordings already in `reports/` and `m0/out/`.
+
+**The two dwell benchmarks rebuilt from their frame logs.** The targets follow from the seed, so the trials can be replayed on the logged cursor. The rebuild reproduces every trial: prism (benchmark 014905 with session 014526) 38 of 38 targets and entry counts, time to select within 0.09 s; even (015227 with 014930) 32 of 32, within 0.07 s (one trial was voided before the frame log began). This answers "whether the target exits come from blinks", which the entry of the first prism trial left unmeasured.
+
+Exits from a target before the 0.6 s dwell completed:
+
+| | prism (40 exits, 38 trials) | even (35 exits, 32 trials) |
+|---|---|---|
+| passed straight through, inside under 0.25 s | 31 | 22 |
+| left with the head nearly still (under 2 deg/s) | 6 | 6 |
+| left with the head moving | 2 | 6 |
+| a blink within 0.35 s before | 1 | 1 |
+
+- Time lost after the first entry, beyond the dwell itself: median 0.81 s (prism) and 0.78 s (even); 66% and 62% of the trials lost some. The last 100 px before the first entry took 0.81 s and 0.91 s of the 2.14 s and 2.31 s.
+- So blinks are not what makes the user lose targets in these runs. The blink nudge is real (31 px in the one live example) but rare here.
+- The pass-throughs, prism, replayed through the real `PrismAim` (33 entries; the replayed steps correlate 0.90 with the logged ones): 0.2 s before the entry the head moved 2.1 deg/s, gain share 0.26, cursor 46 px/s; at the entry 8.5 deg/s, gain share 0.86, cursor 681 px/s; 0.1 s later 5.3 deg/s. Gain share was 0.6 or more in 88% of them. The cursor went a median 52 px past the centre (target radius 20 px) and was back inside after 0.77 s.
+- Cause: between 2 and 10 deg/s the prism gain rises fourfold, so the cursor speed rises with about the square of the head speed (3 deg/s gives 66 px/s, 8 deg/s gives 416 px/s). A small quick correction of about a degree gets nearly the full gain at once. The same asymmetry is what leaves the cursor off after a blink (jump out at high gain, way back at low gain).
+- Not the cause: the filter. The cursor follows the head angle with a delay of 10 to 25 ms in replay (0 to 20 ms with a ten times higher beta), and the cursor travel with the head still is the same for every candidate. Camera delay before the frame arrives: not measured.
+
+**Blink shift, where it comes from.** `m0/out/wink.npz` is the only recording with landmarks. The head rotation was fitted again on landmarks that lids, brows and jaw should not move (Kabsch against the rest pose, x and y in pixels), and compared with the matrix angles over the cued blinks found (11):
+- pitch change at a blink, median: matrix 0.22 deg; all 478 landmarks 0.14; nose, eye corners and face sides 0.36; nose bridge and eye corners 1.21; sides, nose tip and outer corners 0.55. Frame-to-frame noise at rest is the same for all (0.015 to 0.018 deg median).
+- No rigid subset removes it, and two make it worse: the shift is in the landmarks the network puts out, not in the fit. Rejected: own pose fit on rigid landmarks. (For raised eyebrows the same subsets cut the pitch change from 3.87 to 1.2 to 1.5 deg median; the measured subtraction already handles that.)
+- The agent had told the user it would subtract the blink shift like the eyebrow shift. That was already rejected (entry of the first prism trial: the sign differs between recordings) and was not tried again.
+- Limits: one recording, one head pose, blinks of 0.22 deg where the live example was 0.86 deg.
+
+**Landing candidates, built behind `--landing` (prism only), default unchanged ("now")**
+- `sustained`: the gain may rise from slow to full no faster than over 0.5 s of fast movement; it falls at once.
+- `distance`: the gain stays slow for the first degree of a movement and reaches full at 3 degrees; a movement ends when the head is slower than 2 deg/s.
+- In both, what the slow start holds back goes into the prism offset and is given back while the head is fast, so long movements lose little.
+
+Replay on the same recorded head movement. It shows what each mapping does with the movements the user made under the old one, not what the user would do with it; three replay predictions have failed live before.
+
+| candidate | the 33 lurches: cursor travel in 0.25 s, median px | top speed, median px/s | 39 long approaches: distance covered against now, median / lowest tenth | cursor left after a cued blink, median px (4 and 3 blinks) |
+|---|---|---|---|---|
+| now | 101 | 1097 | 1.00 / 1.00 | 10.7, 6.8 |
+| wide (full gain at 20 deg/s) | 68 | 682 | 0.73 / 0.60 | 5.2, 5.1 |
+| sustained 0.2 s | 100 | 928 | 0.98 / 0.88 | 8.2, 6.7 |
+| sustained 0.3 s | 86 | 910 | 0.93 / 0.73 | 6.9, 6.0 |
+| sustained 0.5 s | 69 | 654 | 0.83 / 0.62 | 4.8, 5.3 |
+| distance 0.5 to 2 deg | 84 | 903 | 0.99 / 0.87 | 2.6, 3.8 |
+| distance 1 to 3 deg | 56 | 575 | 0.96 / 0.66 | 2.6, 3.8 |
+
+- Rejected without building a switch: wide (pays most on long movements for the same effect), sustained 0.2 and 0.3 s, distance 0.5 to 2 deg (little effect on the lurches).
+- To the user: sustained 0.5 s and distance 1 to 3 deg, each against "now" on the seed-7 benchmark. Nothing here is confirmed with a camera. No default changes before the user has tried them.
+- Not looked at yet: the 6 exits per run with the head nearly still; drift over time; the head tilted back.

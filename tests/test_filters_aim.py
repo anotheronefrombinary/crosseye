@@ -182,6 +182,64 @@ def test_prism_gives_the_offset_back_during_the_next_fast_movement():
     assert math.hypot(*aim.offset_deg) < 1.0  # the slow end of the movement adds a little again
 
 
+def _nudge(landing, fps=30):
+    """A slow approach, then a quick degree and a half (about the speed measured at the user's lurches)."""
+    from eyemouse.config import PRISM_LANDINGS
+
+    aim = make_aim(AimConfig(mode="prism", prism=PRISM_LANDINGS[landing]))
+    creep, after = _drive(aim, [(2, 1.5), (1.5, 9)], fps)
+    return after - creep
+
+
+@pytest.mark.parametrize("landing", ["sustained", "distance"])
+@pytest.mark.parametrize("fps", [15, 30, 60])
+def test_prism_landing_candidates_keep_a_quick_short_nudge_fine(landing, fps):
+    from eyemouse.config import PrismAimConfig
+
+    c = PrismAimConfig()
+    now, new = abs(_nudge("now", fps)), abs(_nudge(landing, fps))
+    fine = 1.5 * c.px_per_deg * c.slow_scale  # what the nudge would give at the fine gain
+    assert now > 2 * fine  # the lurch
+    assert new < 0.75 * now
+    assert new >= 0.9 * fine  # but never less than the fine gain
+
+
+@pytest.mark.parametrize("landing", ["sustained", "distance"])
+def test_prism_landing_candidates_still_cross_the_screen(landing):
+    from eyemouse.config import PRISM_LANDINGS, PrismAimConfig
+
+    c = PrismAimConfig()
+    (now,) = _drive(make_aim(AimConfig(mode="prism")), [(25, 25)])
+    (new,) = _drive(make_aim(AimConfig(mode="prism", prism=PRISM_LANDINGS[landing])), [(25, 25)])
+    # What the slow start held back is given back while the head is fast, up to the offset limit.
+    assert abs(new) > abs(now) - c.max_offset_deg * c.px_per_deg
+    assert abs(new) > 0.8 * abs(now)
+
+
+@pytest.mark.parametrize("landing", ["sustained", "distance"])
+def test_prism_landing_candidates_leave_less_behind_after_a_jump_and_slow_return(landing):
+    """A blink: the tracked pitch jumps within a frame and creeps back over a third of a second."""
+    from eyemouse.config import PRISM_LANDINGS
+
+    def left_over(name):
+        aim = make_aim(AimConfig(mode="prism", prism=PRISM_LANDINGS[name]))
+        y, t = 0.0, 0.0
+        for i in range(90):
+            t = i / 30
+            pitch = 0.0 if i < 30 else 0.86 * max(0.0, 1 - (i - 30) / 10)
+            y += aim.update(t, 0.0, pitch)[1]
+        return abs(y)
+
+    assert left_over("now") > 8
+    assert left_over(landing) < 0.5 * left_over("now")
+
+
+def test_prism_landing_now_is_the_unchanged_default():
+    from eyemouse.config import PRISM_LANDINGS, PrismAimConfig
+
+    assert PRISM_LANDINGS["now"] == PrismAimConfig() == AimConfig().prism
+
+
 def test_prism_slow_movement_is_finer_than_fast_but_always_moves_the_cursor():
     from eyemouse.config import PrismAimConfig
 

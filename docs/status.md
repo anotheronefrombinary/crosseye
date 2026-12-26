@@ -4,21 +4,28 @@ Updated 2026-12-26.
 
 ## Current milestone
 
-**M2 (clicks): the held-wink click is built and waits for the user's calibration and trial.**
+**M2 (clicks) waits for the user's calibration and trial. In parallel, by the user's choice: head aiming, then the gaze test.**
 
-- Second live trial (2026-12-26): the blink hold made aiming worse and is off by default; `prism` is the default aim mode; `--keep-aligned` was "ok" and stays an option.
-- Held-wink click: close one eye half a second, a tick sounds, open it to click. Keep it closed to the low tone to grab; the next one drops. A second one begun within a second on the same spot is a double click. Details and numbers in `docs/decisions.md`.
-- On the user's old recordings: the left held wink separates (0.33 against 0.11 at most); the right one is weak (0.13 against 0.10) and gave 10 right clicks in 14 minutes of replayed live use. Nothing confirmed live.
-- Open question to the user: in the run of 14:00 (session 140049) the left eye was closed for 1.7 s and 3.1 s. On purpose?
-- Known, not fixed: a blink leaves the cursor a little off; with the head tilted back the blink scores stay high (cursor freezes, can pause); session 140049 ran slow, cause not found.
+Head aiming (2026-12-26, from existing recordings only, details in `docs/decisions.md`):
+- Both dwell benchmarks were rebuilt exactly from their frame logs. The cursor leaves a target mostly by shooting straight through it (31 of 40 exits with prism, 22 of 35 with even); a blink was near 1 exit in each run.
+- Cause: the gain follows head speed at once, so a quick correction of about a degree lurches (46 px/s, then 681 px/s).
+- Two candidates behind `--landing sustained` and `--landing distance`; the default (`now`) is unchanged. In replay `distance` halves the lurch and the blink leftover; replay has been wrong three times, so only the user's benchmark counts.
+- The blink shift is in the network's landmarks, not in the pose fit (one recording). Subtracting it stays rejected.
 
-Verified by the agent, without camera or real mouse, on the last commit of 2026-12-26: `uv run pytest -q` 155 passed, 1 deselected; `uv run ruff check src tests` all checks passed; `uv run mypy` no issues in 21 source files; the 120 s no-network test passed. The packaged build has not been rebuilt since M1.
+Clicks (unchanged since the last round): held-wink click built, nothing confirmed live. Open question to the user: in session 140049 the left eye was closed for 1.7 s and 3.1 s. On purpose? Also open: keep the double-click rule (a second held wink within 1 s on the same spot)?
+
+Known, not fixed: a blink leaves the cursor a little off; with the head tilted back the blink scores stay high (cursor freezes, can pause); session 140049 ran slow, cause not found; drift between head and cursor over time.
+
+Verified by the agent, without camera or real mouse, on the last commit of 2026-12-26: `uv run pytest -q` 166 passed, 1 deselected; `uv run ruff check src tests` all checks passed; `uv run mypy` no issues in 21 source files. The packaged build has not been rebuilt since M1.
 
 User's next script:
-1. `uv run eyemouse calibrate` (about 5 minutes; winks are now: close, keep closed, open at the tick)
-2. `uv run eyemouse run --log` and click things; try a double click and a drag
-3. `uv run eyemouse benchmark --note "..."` (selection by click if calibration found a usable wink)
-4. Say whether the left-eye closures in session 140049 were on purpose
+1. `uv run eyemouse benchmark --seed 7 --targets 40 --log --left-click none --note "now"`
+2. `uv run eyemouse benchmark --seed 7 --targets 40 --log --left-click none --landing distance --note "distance"`
+3. `uv run eyemouse benchmark --seed 7 --targets 40 --log --left-click none --landing sustained --note "sustained"`
+4. Five minutes of ordinary use with the one that felt best: `uv run eyemouse run --log --landing <name>`
+5. Still owed from the last round: `uv run eyemouse calibrate`, then clicking, a double click and a drag
+
+Next for the agent: the gaze pass/fail test (M3 gate), one recording session with landmarks at several head poses, which the blink question needs as well.
 
 Atlas still cannot run on this machine (import-isolation guard); work is done directly.
 
