@@ -154,10 +154,10 @@ class ClickConfig:
     # `eyemouse calibrate` measures how long the user takes and replaces this value.
     long_press_s: float = 1.5
     double_click_s: float = 0.5  # replaced by the system's double-click time at start
-    # A second click this soon after the first, and at the same place, is a double click. Two
-    # held winks cannot follow each other within the system's double-click time, so the second
-    # one is then sent as two clicks. Starting values, not measured.
-    double_window_s: float = 2.0
+    # Two held winks cannot follow each other within the system's double-click time. A second
+    # one that begins this soon after a click, at the same place, is sent as a double click
+    # (two clicks). Starting values, not measured.
+    double_window_s: float = 1.0
     double_radius_px: float = 30.0
     # A gesture counts only if the head stayed within this many degrees while it was being
     # held: a moving or turned head changes the eye scores by itself (measured: deliberate held

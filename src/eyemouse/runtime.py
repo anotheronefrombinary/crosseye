@@ -90,7 +90,7 @@ class Runtime:
             from eyemouse.platform.windows import beep
 
             # "ready": the gesture has been held long enough, let go to click. Lower and longer: grabbed.
-            beep(*{"ready": (1000, 20), "grab": (600, 80), "drop": (800, 40)}.get(kind, (1500, 25)))
+            beep(*{"ready": (1000, 60), "grab": (600, 80), "drop": (800, 40)}.get(kind, (1500, 25)))
 
     def _on_state(self, old: State, new: State) -> None:
         why = ""

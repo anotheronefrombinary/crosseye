@@ -423,6 +423,23 @@ def test_two_held_winks_on_the_same_spot_are_a_double_click():
     assert r.events[-1] == "left click"  # a third in a row starts again
 
 
+def test_held_winks_on_one_spot_with_a_pause_between_are_separate_clicks():
+    r = held()
+    r.go(0.7, **WINK_L)
+    r.go(1.3)  # the next one begins more than a second after the click
+    r.go(0.7, **WINK_L)
+    r.go(0.1)
+    assert r.events == ["left click", "left click"] and r.buttons == CLICK_L * 2
+
+
+def test_head_that_moved_as_the_eye_closed_only_delays_the_click():
+    r = held()
+    r.go(0.2, yaw_rate=-20.0, **WINK_L)  # 4 degrees while the eye is closing
+    r.go(0.7, **WINK_L)  # then still, eye kept closed
+    r.go(0.1)
+    assert r.buttons == CLICK_L and len(r.ready) == 1
+
+
 def test_two_held_winks_in_different_places_are_two_clicks():
     r = held()
     r.go(0.7, **WINK_L)

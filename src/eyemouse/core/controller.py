@@ -440,6 +440,7 @@ class Controller:
                 self.cfg.click.gesture_max_move_deg
             ):
                 sw.reset()  # the head moved while the gesture was being held: start again
+                self._rise_pose.pop(button, None)
             ev = sw.update(t, signal(self._sources[button], sample))
             if sw.rising:
                 self._rise_pose.setdefault(button, (sample.yaw, sample.pitch))

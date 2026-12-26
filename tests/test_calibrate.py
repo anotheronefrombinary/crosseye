@@ -9,7 +9,14 @@ FPS = 30
 
 
 def synthetic(
-    wink_left_other=0.1, wink_right_other=0.1, talk_jaw=0.25, seed=0, hold_s=0.5, release_s=0.4, tick=True
+    wink_left_other=0.1,
+    wink_right_other=0.1,
+    talk_jaw=0.25,
+    seed=0,
+    hold_s=0.5,
+    release_s=0.4,
+    tick=True,
+    start_s=0.3,
 ):
     """A person with clean gestures by default. `*_other` is how far the other eye closes in a wink.
     Winks begin 0.3 s after the cue and end `release_s` after the tick. `tick=False` gives a
@@ -22,7 +29,7 @@ def synthetic(
             n = round((ph.cue_s + ph.relax_s) * FPS)
             for i in range(n):
                 on = 0.3 * FPS <= i < (0.3 + hold_s) * FPS
-                wink = 0.3 * FPS <= i < (ph.tick_s + release_s) * FPS if tick and ph.tick_s else on
+                wink = start_s * FPS <= i < (ph.tick_s + release_s) * FPS if tick and ph.tick_s else on
                 bl = br = jaw = brow = 0.0
                 if ph.name == "natural":
                     jaw = talk_jaw * abs(np.sin(i / 7))
@@ -168,6 +175,19 @@ def test_the_grab_limit_comes_from_how_fast_this_person_opens_the_eye():
     assert 0.85 <= g["seconds_to_open_the_eye_after_the_tick_median_and_slowest"][1] <= 0.95
     assert apply_profile(Config(), to_profile(slow)).click.long_press_s == slow["hold_this_long_to_grab_s"]
     assert str(slow["hold_this_long_to_grab_s"]) in how_to_click(slow)
+
+
+def test_closing_the_eye_at_once_and_opening_it_slowly_is_still_a_click():
+    # The longest a calibration wink can last against the shortest grab limit.
+    r = analyse(synthetic(start_s=0.0, release_s=0.5))
+    g = r["gestures"]["wink_left"]
+    assert g["detected"] == g["trials"] and g["held_so_long_it_became_a_drag"] == 0
+
+
+def test_an_unreliable_right_wink_is_never_switched_on():
+    r = analyse(synthetic(wink_right_other=0.69))
+    assert r["chosen"]["left"] == "wink_left" and r["chosen"]["right"] != "wink_right"
+    assert "wink_right" not in (to_profile(r)["left"], to_profile(r)["right"])
 
 
 def test_a_quick_wink_is_not_enough_any_more():

@@ -4,7 +4,8 @@ Rules (docs/brief.md):
 - A short press sends one click when it ends. It never waits to see whether another follows.
 - A second short press that ends within the double-click time is sent at the same position
   as the first, so the operating system sees a double click. If it ends later than that but
-  within the double window (held winks take longer), it is sent as a double click of its own.
+  began within the double window after the first click (held winks take longer), it is sent
+  as a double click of its own.
 - A press held past the long-press time grabs (drag) and sends no click.
 - While dragging, the next press drops.
 Pure: it is told the time and the switch events and returns what to do.
@@ -41,7 +42,7 @@ class ClickMachine:
     ) -> None:
         self.long_press_s = long_press_s
         self.double_click_s = double_click_s
-        self.double_window_s = max(double_window_s, double_click_s)
+        self.double_window_s = double_window_s
         self.allow_drag = allow_drag
         self.dragging = False
         self._down_t: float | None = None  # onset of the press in progress
@@ -84,13 +85,16 @@ class ClickMachine:
             down_t, self._down_t = self._down_t, None
             if self._grabbed_by_this_press:
                 return None  # the long press already grabbed; the drag continues
-            gap = t - self._last_click_t
-            second = gap <= self.double_window_s and not self._last_was_second
+            # Quick gestures: the system joins two clicks that end close together. Held ones
+            # cannot be that close: there it counts how soon after the click the next one began.
+            joined = t - self._last_click_t <= self.double_click_s
+            soon = down_t - self._last_click_t <= self.double_window_s
+            second = (joined or soon) and not self._last_was_second
             self._last_click_t = t
             self._last_was_second = second
             if not second:
                 return Action(Act.CLICK, down_t)
-            return Action(Act.CLICK_SAME_PLACE if gap <= self.double_click_s else Act.DOUBLE, down_t)
+            return Action(Act.CLICK_SAME_PLACE if joined else Act.DOUBLE, down_t)
         if (
             self.allow_drag
             and self._down_t is not None

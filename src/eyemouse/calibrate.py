@@ -49,9 +49,9 @@ PHASES = (
     Phase("blink", "Blink once, normally", 8, 1.2, 1.3),
     Phase("closed", "Close BOTH eyes. Open them at the second beep.", 3, 3.0, 2.0, True),
     Phase("wink_left", "Close your LEFT eye and keep it closed.\nOpen it when you hear the tick.",
-          10, 2.2, 2.0, tick_s=1.0),
+          10, 2.2, 2.0, tick_s=0.9),
     Phase("wink_right", "Close your RIGHT eye and keep it closed.\nOpen it when you hear the tick.",
-          10, 2.2, 2.0, tick_s=1.0),
+          10, 2.2, 2.0, tick_s=0.9),
     Phase("mouth", "Open your mouth and close it at once", 8, 1.0, 2.0),
     Phase("brow", "Raise your eyebrows and relax at once", 8, 1.0, 2.0),
 )  # fmt: skip
@@ -331,7 +331,9 @@ def analyse(rec: dict[str, Arr], cfg: Config | None = None) -> dict[str, Any]:
         # the cursor rests (measured: 6 wrong clicks in 27 targets). Dwell is the user's choice.
         left = left_options[0] if left_options else "none"
     right_options = sorted((g for g in ("wink_right", "brow", "mouth") if ok(g) and g != left), key=rank)
-    right = "wink_right" if left == "wink_left" else right_options[0] if right_options else "none"
+    # Only what was found reliable: a wink that is not costs wrong clicks and holds the cursor.
+    both_winks = left == "wink_left" and ok("wink_right")
+    right = "wink_right" if both_winks else right_options[0] if right_options else "none"
     result["chosen"] = {"left": left, "right": right}
     result["note"] = (
         "Thresholds were set on this same recording, so these rates are the best case. "
@@ -412,8 +414,10 @@ def record(
             if ph.tick_s:
                 if not run(ph.tick_s, title, ph.text + count, True, ph.name, k):
                     return None
-                beep(1000, 20)  # the same tick the running app gives when a held wink is ready
-            if not run(ph.cue_s - ph.tick_s, title, ph.text + count, True, ph.name, k, bool(ph.tick_s)):
+                beep(1000, 60)  # the same tick the running app gives when a held wink is ready
+            # The tick is also shown: a user who does not hear it would hold every wink too long.
+            text = "OPEN your eye now" if ph.tick_s else ph.text + count
+            if not run(ph.cue_s - ph.tick_s, title, text, True, ph.name, k, bool(ph.tick_s)):
                 return None
             if ph.relax_s:
                 if ph.end_beep:

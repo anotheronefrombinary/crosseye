@@ -7,12 +7,12 @@ Updated 2026-12-26.
 **M2 (clicks): the held-wink click is built and waits for the user's calibration and trial.**
 
 - Second live trial (2026-12-26): the blink hold made aiming worse and is off by default; `prism` is the default aim mode; `--keep-aligned` was "ok" and stays an option.
-- Held-wink click: close one eye half a second, a tick sounds, open it to click. Keep it closed to the low tone to grab; the next one drops. Two on the same spot within 2 s is a double click. Details and numbers in `docs/decisions.md`.
+- Held-wink click: close one eye half a second, a tick sounds, open it to click. Keep it closed to the low tone to grab; the next one drops. A second one begun within a second on the same spot is a double click. Details and numbers in `docs/decisions.md`.
 - On the user's old recordings: the left held wink separates (0.33 against 0.11 at most); the right one is weak (0.13 against 0.10) and gave 10 right clicks in 14 minutes of replayed live use. Nothing confirmed live.
 - Open question to the user: in the run of 14:00 (session 140049) the left eye was closed for 1.7 s and 3.1 s. On purpose?
 - Known, not fixed: a blink leaves the cursor a little off; with the head tilted back the blink scores stay high (cursor freezes, can pause); session 140049 ran slow, cause not found.
 
-Verified by the agent, without camera or real mouse: fast tests, lint and types (see the last message of the session for the output).
+Verified by the agent, without camera or real mouse, on the last commit of 2026-12-26: `uv run pytest -q` 155 passed, 1 deselected; `uv run ruff check src tests` all checks passed; `uv run mypy` no issues in 21 source files; the 120 s no-network test passed. The packaged build has not been rebuilt since M1.
 
 User's next script:
 1. `uv run eyemouse calibrate` (about 5 minutes; winks are now: close, keep closed, open at the tick)
@@ -66,11 +66,3 @@ Not done: 5 minutes per aim mode ("can't do", reason not given); benchmark ("can
 - mediapipe 0.10.21 is nearly two years old; a long-term answer (source build or another runtime) is still needed.
 - Packaged build is 324 MB.
 - M0 gesture and gaze results are one person, one session.
-
-## Next step
-
-User runs the M1 test script (in the last agent message of the session and below), then picks an aim mode. Then the M1 checkpoint (size, start-up, Python time) and M2.
-
-1. `uv run eyemouse run` and try each of `--aim relative`, `--aim joystick`, `--aim absolute`
-2. `uv run eyemouse watchdog-test` and `uv run eyemouse watchdog-test --hang`
-3. `uv run eyemouse benchmark --mode head --note "lighting, glasses, distance"`
