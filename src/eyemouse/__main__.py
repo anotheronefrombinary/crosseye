@@ -24,7 +24,7 @@ def _config(args: argparse.Namespace) -> Config:
         invert_y=args.invert_y,
         relative=RELATIVE_PROFILES[args.profile],
         keep_aligned=args.keep_aligned,
-        eye_hold_on=0.0 if args.no_eye_hold else cfg.aim.eye_hold_on,
+        eye_hold_on=0.15 if args.eye_hold else 0.0,
     )
     cam = dataclasses.replace(cfg.camera, index=args.camera)
     cfg = dataclasses.replace(cfg, aim=aim, camera=cam, sounds=not args.quiet)
@@ -149,7 +149,7 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def common(p: argparse.ArgumentParser) -> None:
-        p.add_argument("--aim", choices=["relative", "prism", "joystick", "absolute"], default="relative")
+        p.add_argument("--aim", choices=["relative", "prism", "joystick", "absolute"], default="prism")
         p.add_argument(
             "--profile",
             choices=sorted(RELATIVE_PROFILES),
@@ -163,7 +163,9 @@ def main() -> int:
             "screen, also after a screen edge or a moment without the face",
         )
         p.add_argument(
-            "--no-eye-hold", action="store_true", help="do not hold the cursor while an eye closes"
+            "--eye-hold",
+            action="store_true",
+            help="trial: hold the cursor while an eye closes (off by default: it stalled the cursor)",
         )
         p.add_argument("--left-click", choices=CLICK_SOURCES, help="what makes a left click")
         p.add_argument("--right-click", choices=CLICK_SOURCES, help="what makes a right click")

@@ -62,10 +62,12 @@ class Switch:
     moment the switch reports "on". Time-based, so it behaves the same at any frame rate.
     """
 
-    def __init__(self, cfg: ChannelConfig) -> None:
+    def __init__(self, cfg: ChannelConfig, max_gap_s: float = math.inf) -> None:
         self.cfg = cfg
+        self.max_gap_s = max_gap_s
         self.on = False
         self.onset_t = -math.inf
+        self._last_t = -math.inf
         self._since: float | None = None
         self._peak = 0.0
         self._rearm_below: float | None = None
@@ -83,6 +85,9 @@ class Switch:
 
     def update(self, t: float, value: float) -> str | None:
         """Returns "down" or "up" when the switch changes, else None."""
+        gap, self._last_t = t - self._last_t, t
+        if not self.on and gap > self.max_gap_s:
+            self._since = None  # frames were dropped: what the signal did meanwhile was not seen
         if self.on:
             # Released at half of this press's own peak (never below `off`): an eye that
             # reopens slowly after a strong wink does not stretch the press into a drag.

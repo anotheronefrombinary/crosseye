@@ -53,9 +53,13 @@ def apply_profile(cfg: Config, profile: dict[str, Any] | None) -> Config:
             return float(value)
         return default
 
+    grab = profile.get("long_press_s")
+    if not (isinstance(grab, (int, float)) and not isinstance(grab, bool) and 1.0 <= grab <= 5.0):
+        grab = cfg.click.long_press_s
     click = dataclasses.replace(
         cfg.click,
         channels=channels,
+        long_press_s=float(grab),
         rest_yaw_deg=angle("rest_yaw_deg", cfg.click.rest_yaw_deg),
         rest_pitch_deg=angle("rest_pitch_deg", cfg.click.rest_pitch_deg),
         left=left if left in CLICK_SOURCES else cfg.click.left,

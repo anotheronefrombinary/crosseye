@@ -302,7 +302,7 @@ def _frames(c, t, n, yaw, pitch, blink, dt=1 / FPS):
 
 def _blink_with_tilt(eye_hold: bool) -> tuple[int, int]:
     """Head still. A blink tilts the tracked pitch 0.9 degrees in one frame; it creeps back in 0.4 s."""
-    aim_cfg = AimConfig(mode="prism") if eye_hold else AimConfig(mode="prism", eye_hold_on=0.0)
+    aim_cfg = AimConfig(mode="prism", eye_hold_on=0.15 if eye_hold else 0.0)
     cfg = Config(aim=aim_cfg)
     ad = FakeAdapter()
     c = Controller(cfg, make_aim(cfg.aim), ad)
@@ -325,7 +325,7 @@ def test_a_blink_does_not_leave_the_cursor_somewhere_else():
 
 
 def test_a_blink_during_a_head_turn_does_not_freeze_the_cursor():
-    cfg = Config(aim=AimConfig(mode="prism"))
+    cfg = Config(aim=AimConfig(mode="prism", eye_hold_on=0.15))
     ad = FakeAdapter()
     c = Controller(cfg, make_aim(cfg.aim), ad)
     t = activate(c)
@@ -341,7 +341,7 @@ def test_a_blink_during_a_head_turn_does_not_freeze_the_cursor():
 
 
 def test_a_hold_ends_when_the_head_moves_more_than_a_closing_eye_can_explain():
-    cfg = Config(aim=AimConfig(mode="prism"))
+    cfg = Config(aim=AimConfig(mode="prism", eye_hold_on=0.15))
     ad = FakeAdapter()
     c = Controller(cfg, make_aim(cfg.aim), ad)
     t = activate(c)

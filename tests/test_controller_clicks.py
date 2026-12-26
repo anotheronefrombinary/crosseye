@@ -4,7 +4,7 @@ import dataclasses
 
 import pytest
 
-from eyemouse.config import ClickConfig, Config
+from eyemouse.config import ChannelConfig, ClickConfig, Config
 from eyemouse.core.controller import Controller
 from eyemouse.core.head_aim import make_aim
 from eyemouse.core.types import Button, FaceSample, State
@@ -14,7 +14,15 @@ L, R = Button.LEFT, Button.RIGHT
 
 
 class Rig:
-    def __init__(self, left="wink_left", right="wink_right", fps=30, **click):
+    def __init__(self, left="wink_left", right="wink_right", fps=30, quick=True, **click):
+        if quick:
+            # Quick-gesture timing (70 ms to count, 0.8 s grabs): the click rules themselves.
+            channels = {
+                **ClickConfig().channels,
+                "wink_left": ChannelConfig(on=0.07, off=0.035),
+                "wink_right": ChannelConfig(on=0.07, off=0.035),
+            }
+            click = {"channels": channels, "long_press_s": 0.8, "double_window_s": 0.0, **click}
         cfg = Config(click=ClickConfig(left=left, right=right, **click))
         self.ad = FakeAdapter()
         self.events: list[str] = []
@@ -23,7 +31,7 @@ class Rig:
             cfg,
             make_aim(cfg.aim),
             self.ad,
-            on_event=lambda k, t, p: (self.events.append(k), self.event_pos.append(p)),
+            on_event=lambda k, t, p: k == "ready" or (self.events.append(k), self.event_pos.append(p)),
         )
         self.fps = fps
         self.t = 0.0
@@ -260,9 +268,9 @@ def test_keyboard_key_clicks_at_the_cursor():
     r = Rig(left="none", right="none")
     r.go(1.0, yaw_rate=-5.0)
     r.c.request_click()
-    r.go(0.1)
+    r.go(1 / 30)  # one frame
     assert r.buttons == CLICK_L
-    assert abs(r.event_pos[0][0] - r.ad.pos[0]) <= 2  # the filter may still add a pixel afterwards
+    assert abs(r.event_pos[0][0] - r.ad.pos[0]) <= 2  # the same frame's movement comes after the click
 
 
 def test_keyboard_click_waits_until_ctrl_and_alt_are_released():

@@ -83,12 +83,14 @@ class Runtime:
 
     def _on_event(self, kind: str, t: float, pos: tuple[int, int]) -> None:
         self.events.append({"s": round(t - self._t0, 3), "event": kind, "x": pos[0], "y": pos[1]})
-        self._autosave()
-        self.log(f"[{time.strftime('%H:%M:%S')}] {kind} at {pos[0]}, {pos[1]}")
+        if kind != "ready":
+            self._autosave()
+            self.log(f"[{time.strftime('%H:%M:%S')}] {kind} at {pos[0]}, {pos[1]}")
         if self.cfg.sounds and sys.platform == "win32":
             from eyemouse.platform.windows import beep
 
-            beep(1500, 25)
+            # "ready": the gesture has been held long enough, let go to click. Lower and longer: grabbed.
+            beep(*{"ready": (1000, 20), "grab": (600, 80), "drop": (800, 40)}.get(kind, (1500, 25)))
 
     def _on_state(self, old: State, new: State) -> None:
         why = ""

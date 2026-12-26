@@ -62,12 +62,15 @@ class Controller:
         cc = cfg.click
         self._sources = {Button.LEFT: cc.left, Button.RIGHT: cc.right}
         self._switches = {
-            b: Switch(cc.channels[src]) for b, src in self._sources.items() if src in cc.channels
+            b: Switch(cc.channels[src], cc.max_sample_gap_s)
+            for b, src in self._sources.items()
+            if src in cc.channels
         }
         self._machines = {
-            Button.LEFT: ClickMachine(cc.long_press_s, cc.double_click_s),
-            Button.RIGHT: ClickMachine(cc.long_press_s, cc.double_click_s, allow_drag=False),
+            Button.LEFT: ClickMachine(cc.long_press_s, cc.double_click_s, True, cc.double_window_s),
+            Button.RIGHT: ClickMachine(cc.long_press_s, cc.double_click_s, False),
         }
+        self._rise_pose: dict[Button, tuple[float, float]] = {}  # head angle when a gesture began
         self._dwell = {
             b: Dwell(cc.dwell_s, cc.dwell_radius_px) for b, src in self._sources.items() if src == "dwell"
         }
@@ -160,6 +163,7 @@ class Controller:
         self._trust.reset()
         self._history.clear()
         self._press_pos.clear()
+        self._rise_pose.clear()
         self._settle_until = -math.inf
         self._key_click_t = None
 
@@ -381,11 +385,26 @@ class Controller:
     def _do(self, button: Button, action: Action, t: float) -> None:
         pos = self._press_pos.get(button, self._expected)
         assert pos is not None
-        if action.act is Act.CLICK:
+        act = action.act
+        if act in (Act.CLICK_SAME_PLACE, Act.DOUBLE) and (
+            button is not Button.LEFT
+            or self._last_click_pos is None
+            or self._dist(pos, self._last_click_pos) > self.cfg.click.double_radius_px
+        ):
+            # Aimed somewhere else since the last click: an ordinary click, not a double click.
+            self._machines[button].not_a_double()
+            act = Act.CLICK
+        if act is Act.CLICK:
             self._click(button, pos, t, f"{button.value} click")
-        elif action.act is Act.CLICK_SAME_PLACE:
-            kind = "double click" if button is Button.LEFT else f"{button.value} click"
-            self._click(button, self._last_click_pos or pos, t, kind)
+        elif act is Act.CLICK_SAME_PLACE:
+            assert self._last_click_pos is not None
+            self._click(button, self._last_click_pos, t, "double click")
+        elif act is Act.DOUBLE:
+            # Too late for the system to join it to the first click: send both halves now.
+            assert self._last_click_pos is not None
+            self._click(button, self._last_click_pos, t, "double click")
+            if self.press(button):
+                self.release(button)
         elif action.act is Act.GRAB:
             self._place(pos)
             if self.press(button):
@@ -414,12 +433,23 @@ class Controller:
                 sw.reset()
                 self._machines[button].cancel_press()
                 self._press_pos.pop(button, None)
+                self._rise_pose.pop(button, None)
                 continue
+            began = self._rise_pose.get(button)
+            if began is not None and max(abs(sample.yaw - began[0]), abs(sample.pitch - began[1])) > (
+                self.cfg.click.gesture_max_move_deg
+            ):
+                sw.reset()  # the head moved while the gesture was being held: start again
             ev = sw.update(t, signal(self._sources[button], sample))
+            if sw.rising:
+                self._rise_pose.setdefault(button, (sample.yaw, sample.pitch))
+            else:
+                self._rise_pose.pop(button, None)
             if ev == "down":
                 # Back to where the user was aiming before the gesture disturbed the head.
                 self._press_pos[button] = self._pos_before(sw.onset_t - sw.cfg.lookback_s)
                 self._place(self._press_pos[button])
+                self._emit("ready", t)  # held long enough: letting go now clicks
             elif ev == "up":
                 self._settle_until = t + self.cfg.click.settle_s
             action = self._machines[button].step(t, ev, sw.onset_t)

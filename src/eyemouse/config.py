@@ -73,7 +73,7 @@ class JoystickAimConfig:
 
 @dataclass(frozen=True)
 class AimConfig:
-    mode: str = "relative"  # "relative", "prism", "joystick" or "absolute"
+    mode: str = "prism"  # "prism", "relative", "joystick" or "absolute"
     # Raising the eyebrows tilts the tracked head angle (measured: -3.2 to -4.0 degrees of pitch
     # per unit of eyebrow score in three recordings). `eyemouse calibrate` measures it; the
     # controller takes it out before aiming. 0 = no correction.
@@ -82,8 +82,10 @@ class AimConfig:
     # constant, so it cannot be subtracted). The cursor is held from the moment a blink score
     # has risen by `eye_hold_on` within `eye_rise_s` until it is back within `eye_hold_off` of
     # where it started, at most `eye_hold_max_s`. The head movement made meanwhile is applied
-    # when the hold ends. 0 for `eye_hold_on` switches it off.
-    eye_hold_on: float = 0.15
+    # when the hold ends. 0 for `eye_hold_on` switches it off, and off is the default: live, the
+    # holds lasted a median 0.24 to 0.28 s and often the full 0.6 s (a tenth of the time), and
+    # the user found aiming "way better" without (docs/decisions.md). `--eye-hold` uses 0.15.
+    eye_hold_on: float = 0.0
     eye_hold_off: float = 0.08
     eye_rise_s: float = 0.2
     # Only while the head moves slower than this. Most blinks come during a head turn, where
@@ -117,16 +119,22 @@ class ChannelConfig:
 
     on: float
     off: float
-    hold_s: float = 0.07
+    hold_s: float = 0.07  # winks: WINK_HOLD_S
     lookback_s: float = 0.15  # the click lands where the cursor was this long before the gesture began
 
 
+# A wink clicks only when it is held this long. A quick wink cannot be told from a blink for
+# the first user: the other eye closes almost as far. Held, the other eye reopens, and the
+# difference between the eyes stays up (docs/decisions.md). The user chose "about half a second".
+WINK_HOLD_S = 0.5
+
+
 def _default_channels() -> dict[str, ChannelConfig]:
-    # Starting values from one person's M0 recording (docs/decisions.md). `eyemouse calibrate`
-    # replaces them with values measured for the current user.
+    # Starting values (docs/decisions.md). `eyemouse calibrate` replaces them with values
+    # measured for the current user.
     return {
-        "wink_left": ChannelConfig(on=0.07, off=0.035),
-        "wink_right": ChannelConfig(on=0.07, off=0.035),
+        "wink_left": ChannelConfig(on=0.2, off=0.1, hold_s=WINK_HOLD_S),
+        "wink_right": ChannelConfig(on=0.2, off=0.1, hold_s=WINK_HOLD_S),
         "mouth": ChannelConfig(on=0.35, off=0.2, lookback_s=0.3),
         "brow": ChannelConfig(on=0.45, off=0.25, lookback_s=0.3),
     }
@@ -141,8 +149,21 @@ class ClickConfig:
 
     left: str = "none"  # click, double click and drag
     right: str = "none"  # right click
-    long_press_s: float = 0.8  # a gesture held this long grabs (drag) instead of clicking
+    # A gesture held this long, counted from when it began, grabs (drag) instead of clicking.
+    # It has to leave time to hear the "ready" tick of a held wink and open the eye again;
+    # `eyemouse calibrate` measures how long the user takes and replaces this value.
+    long_press_s: float = 1.5
     double_click_s: float = 0.5  # replaced by the system's double-click time at start
+    # A second click this soon after the first, and at the same place, is a double click. Two
+    # held winks cannot follow each other within the system's double-click time, so the second
+    # one is then sent as two clicks. Starting values, not measured.
+    double_window_s: float = 2.0
+    double_radius_px: float = 30.0
+    # A gesture counts only if the head stayed within this many degrees while it was being
+    # held: a moving or turned head changes the eye scores by itself (measured: deliberate held
+    # winks moved the head 0.1 to 2.4 degrees).
+    gesture_max_move_deg: float = 3.0
+    max_sample_gap_s: float = 0.25  # a hold is not believed across a longer gap between frames
     # Gestures count only while the head is within this many degrees of the resting pose
     # (measured by `eyemouse calibrate`) and the face has been tracked without a break.
     rest_yaw_deg: float = 0.0

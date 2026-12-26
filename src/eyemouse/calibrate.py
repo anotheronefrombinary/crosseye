@@ -18,7 +18,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from eyemouse.config import ChannelConfig, Config
+from eyemouse.config import WINK_HOLD_S, ChannelConfig, Config
 from eyemouse.core.controller import Controller
 from eyemouse.core.gestures import Trust, signal
 from eyemouse.core.head_aim import make_aim
@@ -36,21 +36,30 @@ class Phase:
     cue_s: float  # the instruction is shown and the gesture is expected
     relax_s: float
     end_beep: bool = False  # only where the user must wait for it; elsewhere it invites holding the gesture
+    tick_s: float = 0.0  # held winks: a tick this long after the cue says "open your eye now"
 
 
 PHASES = (
     Phase("natural", "Behave normally: look around the screen, read this aloud, smile,\n"
           "look up at the ceiling, look down at the keyboard, yawn.", 1, 45.0, 0.0),
+    # Live, the eyes scored unevenly for seconds at ordinary head poses (0.13 with the head a
+    # little turned or tilted back), which the step above did not bring out.
+    Phase("poses", "Keep looking at the screen. Slowly point your nose at each corner\n"
+          "of the screen, one after the other. Then lean back a little.", 1, 25.0, 0.0),
     Phase("blink", "Blink once, normally", 8, 1.2, 1.3),
     Phase("closed", "Close BOTH eyes. Open them at the second beep.", 3, 3.0, 2.0, True),
-    Phase("wink_left", "Wink your LEFT eye once, quickly.\nDo not hold it.", 10, 1.0, 2.0),
-    Phase("wink_right", "Wink your RIGHT eye once, quickly.\nDo not hold it.", 10, 1.0, 2.0),
+    Phase("wink_left", "Close your LEFT eye and keep it closed.\nOpen it when you hear the tick.",
+          10, 2.2, 2.0, tick_s=1.0),
+    Phase("wink_right", "Close your RIGHT eye and keep it closed.\nOpen it when you hear the tick.",
+          10, 2.2, 2.0, tick_s=1.0),
     Phase("mouth", "Open your mouth and close it at once", 8, 1.0, 2.0),
     Phase("brow", "Raise your eyebrows and relax at once", 8, 1.0, 2.0),
 )  # fmt: skip
 GESTURES = ("wink_left", "wink_right", "mouth", "brow")
 MIN_DETECTION = 0.9
-CHUNK_S = 3.0  # the long "natural" phase is cut into pieces this long for counting
+CHUNK_S = 3.0  # the long phases are cut into pieces this long for counting
+CHUNKED = ("natural", "poses")
+GRAB_AFTER_S = (1.0, 2.5)  # shortest and longest time allowed between the tick and a grab
 
 
 def rest_pose(rec: dict[str, Arr]) -> tuple[float, float]:
@@ -130,11 +139,28 @@ def _segments(rec: dict[str, Arr]) -> list[tuple[str, Arr]]:
             idx = np.where((phase == name) & (trial == k) & face)[0]
             if len(idx) < 3:
                 continue
-            if name == "natural":
+            if name in CHUNKED:
                 bins = ((t[idx] - t[idx[0]]) // CHUNK_S).astype(int)
                 out += [(name, idx[bins == b]) for b in np.unique(bins) if (bins == b).sum() >= 3]
             else:
                 out.append((name, idx))
+    return out
+
+
+def release_delays(rec: dict[str, Arr], x: Arr, phase: str, off: float) -> list[float]:
+    """For every trial of `phase` in which the signal was up when the tick came: seconds from
+    the tick until it fell below `off`. Empty for recordings made before there was a tick."""
+    if "after_tick" not in rec:
+        return []
+    out: list[float] = []
+    t, after = rec["t"], rec["after_tick"].astype(bool)
+    for k in np.unique(rec["trial"][rec["phase"] == phase]):
+        idx = np.where((rec["phase"] == phase) & (rec["trial"] == k))[0]
+        later = idx[after[idx]]
+        if len(later) == 0 or len(later) == len(idx) or x[later[0] - 1] < off:
+            continue
+        below = later[x[later] < off]
+        out.append(float(t[below[0] if len(below) else later[-1]] - t[later[0]]))
     return out
 
 
@@ -179,6 +205,8 @@ def _replay(rec: dict[str, Arr], gesture: str, ch: ChannelConfig, cfg: Config) -
     frame = {"i": 0}
 
     def on_event(kind: str, _t: float, _pos: tuple[int, int]) -> None:
+        if kind == "ready":
+            return  # only says that letting go would click now
         at.append(frame["i"])
         is_click.append("click" in kind)
 
@@ -210,6 +238,8 @@ def analyse(rec: dict[str, Arr], cfg: Config | None = None) -> dict[str, Any]:
         "pitch_change_per_unit_of_eyebrow_score_deg": pitch_per_brow(rec),
     }
     gestures: dict[str, Any] = {}
+    plans: dict[str, Any] = {}
+    delays: list[float] = []
     for g in GESTURES:
         base = cfg.click.channels[g]
         pos = [idx for name, idx in segs if name == g]
@@ -227,6 +257,17 @@ def analyse(rec: dict[str, Arr], cfg: Config | None = None) -> dict[str, Any]:
             on = (on + levels[0]) / 2
         on = round(on, 4)
         ch = ChannelConfig(on=on, off=round(on / 2, 4), hold_s=base.hold_s, lookback_s=base.lookback_s)
+        slow = release_delays(rec, sig[g], g, ch.off)
+        delays += slow
+        plans[g] = (pos, neg, worst, worst_phase, levels, ch, slow)
+    # A held gesture clicks when it is let go, and grabs if it is kept. The limit between the
+    # two comes from how long this user takes to open the eye after the tick, doubled.
+    grab_s = cfg.click.long_press_s
+    if delays:
+        grab_s = round(WINK_HOLD_S + min(max(2 * max(delays), GRAB_AFTER_S[0]), GRAB_AFTER_S[1]), 2)
+    cfg = dataclasses.replace(cfg, click=dataclasses.replace(cfg.click, long_press_s=grab_s))
+    result["hold_this_long_to_grab_s"] = grab_s
+    for g, (pos, neg, worst, worst_phase, levels, ch, slow) in plans.items():
         fired, is_click = _replay(rec, g, ch, cfg)  # the full click logic, not the bare threshold
         clicks, drags = fired[is_click], fired[~is_click]
         detected = sum(bool(np.isin(clicks, i).any()) for i in pos)
@@ -236,7 +277,7 @@ def analyse(rec: dict[str, Arr], cfg: Config | None = None) -> dict[str, Any]:
         rate = detected / len(pos)
         usable = rate >= MIN_DETECTION and false == 0
         why = ""
-        if not usable and levels[0] <= on:
+        if not usable and levels[0] <= ch.on:
             # Not a measurement of the detector: there is no level that keeps the two apart.
             why = (
                 f"cannot be told apart: you reached {worst:.2f} without meaning to (during "
@@ -261,6 +302,16 @@ def analyse(rec: dict[str, Arr], cfg: Config | None = None) -> dict[str, Any]:
             "strongest_other_behaviour": {"level": round(worst, 4), "during": worst_phase},
             "weakest_and_median_gesture_level": [round(levels[0], 4), round(levels[len(levels) // 2], 4)],
             "head_movement_during_gesture_deg_median": round(float(np.median(head)), 2),
+            **(
+                {
+                    "seconds_to_open_the_eye_after_the_tick_median_and_slowest": [
+                        round(float(np.median(slow)), 2),
+                        round(max(slow), 2),
+                    ]
+                }
+                if slow
+                else {}
+            ),
             "usable": usable,
             **({"why_not": why} if why else {}),
         }
@@ -302,6 +353,7 @@ def to_profile(result: dict[str, Any]) -> dict[str, Any]:
         "rest_yaw_deg": result["rest_pose_deg"]["yaw"],
         "rest_pitch_deg": result["rest_pose_deg"]["pitch"],
         "pitch_per_brow_deg": result["pitch_change_per_unit_of_eyebrow_score_deg"],
+        "long_press_s": result["hold_this_long_to_grab_s"],
         "channels": channels,
     }
 
@@ -318,9 +370,11 @@ def record(
 ) -> dict[str, Arr] | None:
     """Run all phases. `show(title, text, cue)` draws one screen and returns False to abort.
     `speed` above 1 shortens every step (tests)."""
-    rows: list[tuple[float, bool, float, float, float, float, float, float, str, int]] = []
+    rows: list[tuple[float, bool, float, float, float, float, float, float, str, int, bool]] = []
 
-    def run(seconds: float, title: str, text: str, cue: bool, phase: str, trial: int) -> bool:
+    def run(
+        seconds: float, title: str, text: str, cue: bool, phase: str, trial: int, after: bool = False
+    ) -> bool:
         end = clock() + seconds / speed
         while clock() < end:
             if not show(title, text, cue):
@@ -339,6 +393,7 @@ def record(
                         s.brow_up,
                         phase,
                         trial,
+                        after,
                     )
                 )
         return True
@@ -354,14 +409,18 @@ def record(
         for k in range(ph.trials):
             beep(880, 80)
             count = f"   ({k + 1} of {ph.trials})" if ph.trials > 1 else ""
-            if not run(ph.cue_s, title, ph.text + count, True, ph.name, k):
+            if ph.tick_s:
+                if not run(ph.tick_s, title, ph.text + count, True, ph.name, k):
+                    return None
+                beep(1000, 20)  # the same tick the running app gives when a held wink is ready
+            if not run(ph.cue_s - ph.tick_s, title, ph.text + count, True, ph.name, k, bool(ph.tick_s)):
                 return None
             if ph.relax_s:
                 if ph.end_beep:
                     beep(440, 80)
-                if not run(ph.relax_s, title, "relax", False, ph.name, k):
+                if not run(ph.relax_s, title, "relax", False, ph.name, k, bool(ph.tick_s)):
                     return None
-    cols: list[Any] = list(zip(*rows, strict=True)) if rows else [[] for _ in range(10)]
+    cols: list[Any] = list(zip(*rows, strict=True)) if rows else [[] for _ in range(11)]
     names = (
         "t",
         "face",
@@ -373,13 +432,14 @@ def record(
         "brow_up",
         "phase",
         "trial",
+        "after_tick",
     )
     return {name: np.array(col) for name, col in zip(names, cols, strict=True)}
 
 
 NAMES = {
-    "wink_left": "wink your left eye",
-    "wink_right": "wink your right eye",
+    "wink_left": "close your left eye until the tick, then open it",
+    "wink_right": "close your right eye until the tick, then open it",
     "mouth": "open your mouth",
     "brow": "raise your eyebrows",
     "dwell": "hold the cursor still for a second",
@@ -399,9 +459,10 @@ def how_to_click(result: dict[str, Any]) -> str:
         lines.append("No gesture was reliable enough, so gesture clicks are OFF.")
         lines.append("Ctrl+Alt+K clicks at the cursor. To click by holding still: add  --left-click dwell")
     else:
-        lines.append(
-            f"Left click: {NAMES[left]}. Twice quickly = double click. Hold 0.8 s = grab, again = drop."
-        )
+        grab = result.get("hold_this_long_to_grab_s", 1.5)
+        lines.append(f"Left click: {NAMES[left]}.")
+        lines.append("  Twice in a row on the same spot = double click.")
+        lines.append(f"  Keep it going {grab} s, until the low tone = grab. Once more = drop.")
         lines.append(f"Right click: {NAMES[right]}." if right != "none" else "Right click: none.")
         lines.append("Gestures are ignored while your head is turned far away from the screen.")
         lines.append("Stuck in a drag? Make the left-click gesture once more, or press Ctrl+Alt+P.")
