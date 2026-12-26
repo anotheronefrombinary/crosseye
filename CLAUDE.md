@@ -9,7 +9,7 @@ At the start of every session read `docs/brief.md`, `docs/status.md` and this fi
 - Install: `uv sync` (Python 3.12, versions pinned in `pyproject.toml` and `uv.lock`)
 - Tests: `uv run pytest` (fast) and `uv run pytest -m slow` (120 s no-network check)
 - Lint and types: `uv run ruff check src tests`, `uv run ruff format src tests`, `uv run mypy`
-- Run: `uv run eyemouse run [--aim relative|prism|joystick|absolute] [--keep-aligned] [--no-eye-hold]` (the user runs it; it opens the camera and moves the mouse)
+- Run: `uv run eyemouse run [--aim prism|relative|joystick|absolute] [--keep-aligned] [--eye-hold]` (the user runs it; it opens the camera and moves the mouse)
 - Calibrate click gestures: `uv run eyemouse calibrate` (user only; saves `%APPDATA%\EyeMouse\profile.json`; `--from reports/<file>.npz --dry-run` re-analyses a recording and is safe for the agent)
 - Benchmark: `uv run eyemouse benchmark --note "..."` (user only; never start `run` or `benchmark` from the agent's shell)
 - Results the user produced are in `reports/` (session, calibration and benchmark files, numbers only)

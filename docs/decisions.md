@@ -283,3 +283,35 @@ Checks that limit these claims (same replay, cursor seeded from the recorded pos
 - The blink hold is verified on the cued calibration blinks only.
 
 Not measured: any of this live. Whether the benchmark's target exits come from blinks (the log has no target positions). A blink score that stays high with the head tilted back (44% of frames with pitch below 0 in the free run had both scores at or above 0.5) still freezes the cursor and can trigger the eyes-closed pause; cause known, not fixed.
+
+## 2026-12-26: second live trial: blink hold fails; held-wink click built
+
+User, after three runs (prism; prism without the blink hold; prism with `--keep-aligned`): the blink hold "can't say it works as you said", without it "way better", keep-aligned "ok".
+
+**Blink hold (cursor held while an eye closes): loser, off by default.** `--eye-hold` keeps it available.
+- Live, replayed through the real Controller on the user's own frames: session 140049, 44 holds in 159 s active, median 0.28 s, p90 0.60 s (the cap), 9.8% of active frames held; session 141244 (with keep-aligned), 32 holds in 92 s, median 0.24 s, p90 0.61 s, 10.3% held. 30% and 41% of the holds came from a score rise under 0.3. Recorded cursor step in the two frames after a hold: p90 202 px and 148 px.
+- The replay on older recordings had predicted 2 to 5% of frames and 0.07 to 0.10 s. Third prediction from replay that failed live.
+- Cause: the release rule (score back within 0.08 of where it started) is often not met within 0.6 s; scores stay raised after lid and pose changes. The threshold was not retuned.
+- The comparison is not clean: session 140049 also ran slow (frame to cursor 42.5 ms median against 14.9 and 14.7 ms in the other two, 16.8% of frame intervals over 60 ms, two "camera lost" right after switching on, 54 s face lost). Cause of the slow run: not found.
+- So a blink again leaves the cursor a little off (31 px in the one live example). A click by held wink lands where the cursor was before the eye closed, so the click itself is not displaced.
+
+**Default aim mode: `prism`.** The user's benchmarks do not rank prism and even (4.05 s and 4.21 s); the user kept using prism and said aiming got better. Losers: joystick, relative balanced. `--keep-aligned` stays a trial option ("ok", no more said).
+
+**Wink signal for held winks, two candidates on the same data** (calibration 231922 with held winks; calibration 000009; seven live sessions, 636 s active and trusted, unlabelled):
+- A, left score minus right score (as before): held 0.5 s, weakest deliberate left 0.33 and right 0.13; strongest unintended in 231922 0.06 and 0.04, in 000009 0.11 and 0.10.
+- B, the same difference measured as a rise above its median of the last 3 s: weakest deliberate 0.00 (left) and 0.06 (right), and a wink of the other eye raises it to 0.12 and 0.30. The trials follow each other within 4 s, so the median contains the winks. Loser in this form.
+- Winner: A. Its weakness: live, the eyes score unevenly for seconds at ordinary head poses (right minus left about 0.13 with the head a little turned or tilted back, own-eye score unchanged from before). The 45 s "natural" step did not show that. Calibration has a new 25 s step for it (nose to each corner, lean back).
+- Rule "not a wink if both eyes score 0.5 or more": rejected. In this user's right winks the left eye stays at 0.47 to 0.56.
+
+**Held-wink click, as built**
+- A wink counts after it has been held 0.5 s (`WINK_HOLD_S`). A tick sounds; letting go clicks, at the place the cursor had 0.15 s before the eye began to close.
+- Kept on until the grab limit, it grabs (low tone); the next held wink drops. The limit is 0.5 s plus twice the user's slowest time to open the eye after the tick, at least 1.0 s and at most 2.5 s after the tick (default 1.5 s from the start). Calibration measures it: the wink steps now say "close and keep closed, open at the tick", tick 1.0 s after the cue. The doubling and the two bounds are choices, not measurements.
+- Double click: a second click within 2.0 s on the same spot (30 px) is sent as a double click of its own (two clicks), because two held winks cannot fit into the system's double-click time. Elsewhere it is an ordinary click. Both values are starting values. Known cost: clicking the same button twice within 2 s sends three clicks.
+- A gesture is dropped while it is being held if the head moves more than 3 degrees (deliberate held winks: 0.1 to 2.4 degrees), or if no frame arrives for more than 0.25 s.
+- Departs from the brief (a short wink clicks; two quick winks double-click): the user chose the held wink because quick winks cannot be told from blinks for them.
+
+**What the recordings say, none of it live**
+- Calibration 231922 re-analysed with the new logic: thresholds 0.211 (left) and 0.101 (right), 0 false actions in the other segments; but 8 of 10 left and 2 of 10 right winks were held past 1.5 s (the user was told to hold until a second beep), so both come out "not usable" on that recording. A new calibration is needed.
+- Seven live sessions replayed with those thresholds (859 s active, unlabelled: it is not known whether the user winked on purpose): left wink 0 clicks and 2 grabs (session 140049 at 54 s and 144 s, left eye closed 1.7 s and 3.1 s at the rest pose); right wink 10 right clicks. With the right threshold at 0.15: 2. The target is at most 1 accidental click in 10 minutes, so this user's right wink does not pass on this data; the left one depends on what those two closures were.
+- Not measured: any held-wink click on the real mouse, the tick, drags, double clicks, 50 winks per eye, 30 minutes of reading.
+

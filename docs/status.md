@@ -1,23 +1,24 @@
 # Status
 
-Updated 2026-12-25.
+Updated 2026-12-26.
 
 ## Current milestone
 
-**M2 is on hold for aiming. Second round of aiming fixes is built and waits for the user's trial.**
+**M2 (clicks): the held-wink click is built and waits for the user's calibration and trial.**
 
-- User's first trial of `prism` (2026-12-26): "aiming got better"; a blink moves the cursor; head and cursor do not stay aligned. Benchmarks: prism 4.05 s median to select (38 targets), relative even 4.21 s (32 targets); ranks nothing. The user has not said which felt better.
-- Built since: the cursor is held while an eye closes (slow head movement only); freezes no longer throw away head movement; trial flag `--keep-aligned` (prism). Causes and replay numbers in `docs/decisions.md`. Nothing of it confirmed live.
-- Clicks: the user chose the held wink (hold about half a second). Not built yet. Gesture clicks are off; Ctrl+Alt+K works.
-- Default aim mode is still `relative` until the user picks.
-- Known, not fixed: with the head tilted back the blink scores stay high, which freezes the cursor and can trigger the eyes-closed pause.
+- Second live trial (2026-12-26): the blink hold made aiming worse and is off by default; `prism` is the default aim mode; `--keep-aligned` was "ok" and stays an option.
+- Held-wink click: close one eye half a second, a tick sounds, open it to click. Keep it closed to the low tone to grab; the next one drops. Two on the same spot within 2 s is a double click. Details and numbers in `docs/decisions.md`.
+- On the user's old recordings: the left held wink separates (0.33 against 0.11 at most); the right one is weak (0.13 against 0.10) and gave 10 right clicks in 14 minutes of replayed live use. Nothing confirmed live.
+- Open question to the user: in the run of 14:00 (session 140049) the left eye was closed for 1.7 s and 3.1 s. On purpose?
+- Known, not fixed: a blink leaves the cursor a little off; with the head tilted back the blink scores stay high (cursor freezes, can pause); session 140049 ran slow, cause not found.
 
-Verified by the agent, without camera or real mouse: 136 fast tests, lint and types clean; the 120 s no-network test passed on commit d6d5ee3 (`1 passed, 136 deselected`).
+Verified by the agent, without camera or real mouse: fast tests, lint and types (see the last message of the session for the output).
 
 User's next script:
-1. `uv run eyemouse run --aim prism --log` for five minutes: blink while holding the cursor on something small (if it stutters or jumps: the same with `--no-eye-hold`)
-2. Optional: `uv run eyemouse run --aim prism --keep-aligned --log`; look at the middle of the laptop screen and press Ctrl+Alt+C first; edges no longer re-align
-3. Say which is better, and whether prism or even felt better in the benchmarks
+1. `uv run eyemouse calibrate` (about 5 minutes; winks are now: close, keep closed, open at the tick)
+2. `uv run eyemouse run --log` and click things; try a double click and a drag
+3. `uv run eyemouse benchmark --note "..."` (selection by click if calibration found a usable wink)
+4. Say whether the left-eye closures in session 140049 were on purpose
 
 Atlas still cannot run on this machine (import-isolation guard); work is done directly.
 

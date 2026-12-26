@@ -27,11 +27,14 @@ class Rig:
         self.ad = FakeAdapter()
         self.events: list[str] = []
         self.event_pos: list[tuple[int, int]] = []
+        self.ready: list[float] = []  # when the "let go now" tick came
         self.c = Controller(
             cfg,
             make_aim(cfg.aim),
             self.ad,
-            on_event=lambda k, t, p: k == "ready" or (self.events.append(k), self.event_pos.append(p)),
+            on_event=lambda k, t, p: (
+                self.ready.append(t) if k == "ready" else (self.events.append(k), self.event_pos.append(p))
+            ),
         )
         self.fps = fps
         self.t = 0.0
@@ -353,3 +356,142 @@ def test_turning_away_during_a_drag_keeps_holding_until_a_wink_drops_it():
     r.go(0.2, left=0.7, right=0.1)
     r.go(0.5)
     assert r.buttons == CLICK_L
+
+
+# ---- held winks: the default. Close one eye for half a second, hear the tick, let go. ----
+
+WINK_L = {"left": 0.6, "right": 0.25}  # as measured: the other eye stays a little closed
+WINK_R = {"left": 0.5, "right": 0.75}  # this user's right wink: the left eye half closes with it
+
+
+def held(**kw):
+    return Rig(quick=False, **kw)
+
+
+def test_held_blinks_of_any_length_do_not_click():
+    r = held()
+    r.go(0.2, left=0.78, right=0.76)
+    r.go(0.5)
+    r.go(0.9, left=0.8, right=0.78)
+    r.go(0.5)
+    assert r.buttons == [] and r.ready == []
+
+
+def test_a_quick_wink_does_nothing_and_a_held_one_clicks_when_let_go():
+    r = held()
+    r.go(0.3, **WINK_L)
+    r.go(0.5)
+    assert r.buttons == [] and r.ready == []
+    t0 = r.t
+    r.go(0.7, **WINK_L)
+    assert r.buttons == []  # nothing until the eye opens
+    assert len(r.ready) == 1 and 0.45 <= r.ready[0] - t0 <= 0.6  # the tick after half a second
+    r.go(0.1)
+    assert r.buttons == CLICK_L and r.events == ["left click"]
+
+
+def test_held_right_wink_is_a_right_click():
+    r = held()
+    r.go(0.7, **WINK_R)
+    r.go(0.1)
+    assert r.buttons == [(R, True), (R, False)]
+
+
+def test_held_click_lands_where_the_cursor_was_before_the_eye_closed():
+    r = held()
+    r.go(1.0, yaw_rate=-5.0)
+    r.go(1.0)  # until the cursor has settled
+    aimed = r.ad.pos
+    r.yaw -= 1.0  # closing the eye nudges the head a degree
+    r.go(0.7, **WINK_L)
+    r.go(0.1)
+    assert r.event_pos == [aimed]
+
+
+def test_two_held_winks_on_the_same_spot_are_a_double_click():
+    r = held()
+    r.go(0.7, **WINK_L)
+    r.go(0.4)
+    r.go(0.7, **WINK_L)
+    r.go(0.1)
+    assert r.buttons == CLICK_L * 3  # the first click, then both halves of a double click
+    assert r.events == ["left click", "double click"]
+    assert len({p for p in r.event_pos}) == 1
+    r.go(0.4)
+    r.go(0.7, **WINK_L)
+    r.go(0.1)
+    assert r.events[-1] == "left click"  # a third in a row starts again
+
+
+def test_two_held_winks_in_different_places_are_two_clicks():
+    r = held()
+    r.go(0.7, **WINK_L)
+    r.go(0.1)
+    r.go(0.5, yaw_rate=-12.0)  # aim somewhere else
+    r.go(0.3)
+    r.go(0.7, **WINK_L)
+    r.go(0.1)
+    assert r.events == ["left click", "left click"] and r.buttons == CLICK_L * 2
+    assert abs(r.event_pos[1][0] - r.event_pos[0][0]) > 30
+    r.go(0.3)
+    r.go(0.7, **WINK_L)  # and now a second one here: a double click here
+    r.go(0.1)
+    assert r.events[-1] == "double click" and r.event_pos[-1] == r.event_pos[1]
+
+
+def test_held_wink_kept_past_the_limit_grabs_and_the_next_one_drops():
+    r = held()
+    r.go(1.4, **WINK_L)
+    assert r.buttons == []  # still time to let go and click
+    r.go(0.3, **WINK_L)
+    assert r.buttons == [(L, True)] and r.events == ["grab"]
+    r.go(0.2)
+    r.go(1.0, yaw_rate=-8.0)
+    assert r.buttons == [(L, True)]  # carried along
+    r.go(0.3)
+    r.go(0.6, **WINK_L)
+    assert r.buttons == [(L, True), (L, False)] and r.events == ["grab", "drop"]
+    r.go(0.5)
+    assert r.buttons == [(L, True), (L, False)]  # the wink that drops does not click as well
+
+
+def test_held_wink_does_not_count_while_the_head_is_moving():
+    r = held()
+    r.go(0.8, yaw_rate=-10.0, **WINK_L)  # 8 degrees during the hold: scores cannot be believed
+    r.go(0.3)
+    assert r.buttons == [] and r.ready == []
+    r.go(0.7, **WINK_L)  # head still again
+    r.go(0.1)
+    assert r.buttons == CLICK_L
+
+
+def test_held_wink_across_dropped_frames():
+    r = held()
+    r.go(0.3, **WINK_L)
+    r.go(0.15, sample=False)  # a short stall: the hold carries on
+    r.go(0.3, **WINK_L)
+    r.go(0.1)
+    assert r.buttons == CLICK_L
+    r = held()
+    r.go(0.25, **WINK_L)
+    r.go(0.4, sample=False)  # nothing was seen for longer than can be bridged
+    r.go(0.25, **WINK_L)
+    r.go(0.2)
+    assert r.buttons == [] and r.ready == []
+
+
+@pytest.mark.parametrize("fps", [15, 30, 60])
+def test_held_wink_is_one_click_at_any_frame_rate(fps):
+    r = held(fps=fps)
+    r.go(0.75, **WINK_L)
+    r.go(0.2)
+    assert r.buttons == CLICK_L and len(r.ready) == 1
+    r.go(0.35, **WINK_L)
+    r.go(0.2)
+    assert r.buttons == CLICK_L
+
+
+def test_closing_both_eyes_to_pause_never_clicks_with_held_winks():
+    r = held()
+    r.go(2.3, left=0.85, right=0.7)  # uneven, as real closed eyes are
+    assert r.c.state is State.PAUSED and r.buttons == [] and r.ready == []

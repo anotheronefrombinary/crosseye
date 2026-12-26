@@ -194,7 +194,9 @@ def main() -> int:
     p.add_argument("--note", default="", help="lighting, glasses, distance: free text for the report")
     p.set_defaults(fn=None)
 
-    p = sub.add_parser("calibrate", help="measure your blinks, winks and other gestures (about 4 minutes)")
+    p = sub.add_parser(
+        "calibrate", help="measure your blinks, held winks and other gestures (about 5 minutes)"
+    )
     p.add_argument("--camera", type=int, default=0)
     p.add_argument("--dry-run", action="store_true", help="show the result without saving it")
     p.add_argument("--from", dest="from_file", metavar="FILE", help="re-use a recording in reports/ (.npz)")
