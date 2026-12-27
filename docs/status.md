@@ -24,7 +24,7 @@ Head and cursor separating (user's complaint, checked on session 041657): the re
 
 Found, not fixed: the app paused by itself in `now again` (both blink scores 0.51 to 0.58 for 2 s with open eyes).
 
-GitHub: private repository `anotheronefrombinary/crosseye` since 2026-12-26 (pushed up to b1cc3ea). Ask before every further push. Before public: LICENSE, README, user name in `docs/evidence/` paths.
+GitHub: `anotheronefrombinary/crosseye`, public since 2026-12-28 by the user's request. Ask before every further push. Commits before 565de68 still contain the Windows user name in `docs/evidence/` paths.
 
 Keep-aligned trial (session 062118): failed, "cursor is not coming". Ctrl+Alt+C was taken for the physical mouse (13 times); fixed in code, not confirmed live. The frame log of that session is unreadable; the write is now atomic.
 
