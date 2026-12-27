@@ -1,9 +1,11 @@
 name: CI
 
+# Started by hand for now: GitHub Actions cannot start jobs on this account at the moment.
+# To run on every push and pull request again, put back:
+#   push: {branches: [main]}
+#   pull_request:
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -26,7 +26,7 @@ uv run mypy
 uv run pytest
 ```
 
-All four must pass. CI runs the same commands.
+All four must pass. The CI workflow runs the same commands.
 
 ## Rules of this project
 
