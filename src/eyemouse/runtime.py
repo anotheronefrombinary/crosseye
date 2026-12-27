@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import json
+import os
 import sys
 import threading
 import time
@@ -61,6 +62,7 @@ class Runtime:
         self.session_log: Path | None = None  # opt-in: a folder to keep the session file in
         # With the session log on: one row of numbers per frame (scores, head pose, state, cursor).
         self._frames: list[tuple[float, ...]] = []
+        self._frames_lock = threading.Lock()
         self._frames_saved_t = 0.0
         self.controller = Controller(
             cfg,
@@ -194,14 +196,19 @@ class Runtime:
         """The opt-in numeric log: scores and angles per frame. Never images."""
         if self.session_log is None or not self._frames:
             return
-        with contextlib.suppress(OSError):
+        # Written whole to a second file and then swapped in, one writer at a time: the last
+        # write at shutdown can meet the periodic one, and a half-written log cannot be read.
+        with contextlib.suppress(OSError), self._frames_lock:
             self.session_log.mkdir(exist_ok=True)
+            final = self.session_log / f"session-{self._stamp}-frames.npz"
+            part = final.with_name(final.name + ".part.npz")
             np.savez_compressed(
-                self.session_log / f"session-{self._stamp}-frames.npz",
+                part,
                 columns=np.array(self.FRAME_COLUMNS),
                 states=np.array([st.value for st in State]),
                 frames=np.array(self._frames, dtype=np.float64),
             )
+            os.replace(part, final)
 
     def shutdown(self) -> None:
         self.write_frames()

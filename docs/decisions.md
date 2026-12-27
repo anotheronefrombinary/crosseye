@@ -398,3 +398,14 @@ User ran seed 7, 40 targets, dwell selection, in this order: now, distance, sust
 - Replay of the free run through the real Controller with `--keep-aligned` (open loop): relation spread 5.4 / 5.9 deg (x / y) against 20.2 / 16.4 recorded; the replayed cursor is at an edge in 26% of frames against 13%.
 - Limits: a fixed relation cannot reach all of the second screen (3840 px is 60 deg of yaw, tracking is trusted to 40). The app has no independent knowledge of where the user looks before the gaze stage; the user's idea of correcting at known positions is what a fixed relation does, and Ctrl+Alt+C sets it (cursor to the middle of the main screen, current pose becomes that point).
 - Next: the user tries `run --landing distance --keep-aligned`. If a fixed relation is right but too rigid (touchpad use and pause still start a new relation), the second candidate is a soft version: the difference is paid back during fast movement instead of being dropped or held. Not built.
+
+## 2026-12-27: keep-aligned trial failed: recentre was taken for the physical mouse
+
+User, after `run --landing distance --keep-aligned` (session 062118, about 150 s active): "did it but not well, cursor is not coming".
+
+- The session shows 13 switches to "physical mouse in use" with the reason "the cursor was N px from where this app put it" (N = 2250, 163, 688, 450, 699, 47, 24, 26, 30, 796, 126, 309, 1186) and one from Raw Input. That reason had not appeared in any earlier session. One came 2.3 s after switching on, where the script said to press Ctrl+Alt+C.
+- Reading of the code: `_recentre` moved the cursor and forgot the place before the jump, so a position read that does not yet show the middle counts as the user's mouse. Each time control stopped for 0.8 s and aiming restarted, so the pose taken as "middle of the screen" was a later one.
+- Not proven: the log did not record recentre presses, and the frame log of this session cannot be read (14 KB for 68 577 frames, broken compressed stream), so whether the read was late or the jump did not land is unknown. Neither can be tried by the agent (it would move the real cursor).
+- Fix: recentre keeps the place before the jump as a known position, as every ordinary move does, so both cases stay in control; it is now logged as an event with the position read back straight after the jump, which will show which case it is. Test with an adapter whose reads lag.
+- Frame log: now written to a second file and swapped in, under a lock. Cause of the broken file suspected (the write at shutdown meeting the periodic one, or the process ending mid-write), not proven.
+- The trial therefore says nothing yet about a fixed relation. Also possible in "cursor is not coming": with a fixed relation the cursor waits at an edge until the head comes back all the way (the known price), and the head passed 40 deg of yaw six times in 150 s.

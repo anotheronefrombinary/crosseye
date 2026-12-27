@@ -197,7 +197,7 @@ class Controller:
             if req == "toggle":
                 self._toggle(t)
             elif req == "recentre" and self.state is State.ACTIVE:
-                self._recentre()
+                self._recentre(t)
             elif req == "click" and self.state is State.ACTIVE and self.cfg.click.key_click:
                 self._key_click_t = t
 
@@ -472,12 +472,17 @@ class Controller:
                     self._click(button, self._expected, t, f"{button.value} click (dwell)")
         return hold
 
-    def _recentre(self) -> None:
+    def _recentre(self, t: float) -> None:
         """Cursor to the middle of the primary display, and the current head pose becomes neutral."""
+        before = self.adapter.cursor_pos()
         cx, cy = self.adapter.displays()[0].centre
         self._restart_aim()
         if self.adapter.move_to(cx, cy):
-            self._expected = (cx, cy)
+            # Our own jump: a position read that still shows the old place is not the user's mouse.
+            self._expected, self._prev_expected = (cx, cy), before
+            landed = self.adapter.cursor_pos()
+            late = "" if landed == (cx, cy) else f" (cursor read back at {landed[0]}, {landed[1]})"
+            self._emit("recentre" + late, t)
 
     @staticmethod
     def _dist(a: tuple[int, int], b: tuple[int, int]) -> float:

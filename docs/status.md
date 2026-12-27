@@ -26,8 +26,10 @@ Found, not fixed: the app paused by itself in `now again` (both blink scores 0.5
 
 GitHub: private repository `anotheronefrombinary/crosseye` since 2026-12-26 (pushed up to b1cc3ea). Ask before every further push. Before public: LICENSE, README, user name in `docs/evidence/` paths.
 
+Keep-aligned trial (session 062118): failed, "cursor is not coming". Ctrl+Alt+C was taken for the physical mouse (13 times); fixed in code, not confirmed live. The frame log of that session is unreadable; the write is now atomic.
+
 User's next script:
-1. `uv run eyemouse run --log --landing distance --keep-aligned`, five minutes. Look at the middle of the main screen and press Ctrl+Alt+C once at the start, and again whenever cursor and head disagree. Pushing against an edge no longer re-aligns.
+1. `uv run eyemouse run --log --landing distance --keep-aligned`, three minutes, mostly on the main screen. Look at the middle, press Ctrl+Alt+C (a short beep, cursor jumps to the middle). Report: does the cursor jump, does control continue at once, does the cursor return to the same place with the head.
 2. Still owed: `uv run eyemouse calibrate`, then clicking, a double click and a drag
 
 Not started: the gaze pass/fail test (M3 gate). It needs one recording session with landmarks at several head poses, which the blink question needs as well.

@@ -237,6 +237,45 @@ def test_recentre_moves_cursor_to_primary_centre():
     assert ad.pos == (960, 600)
 
 
+class _LateAdapter(FakeAdapter):
+    """The next two reads after a move still show the old place (suspected on Windows, 2026-12-27)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._stale: tuple[int, int] | None = None
+        self._reads = 0
+
+    def move_to(self, x: int, y: int) -> bool:
+        before = self.pos
+        ok = super().move_to(x, y)
+        if ok:
+            self._stale, self._reads = before, 2
+        return ok
+
+    def cursor_pos(self) -> tuple[int, int]:
+        if self._reads > 0 and self._stale is not None:
+            self._reads -= 1
+            return self._stale
+        return self.pos
+
+
+def test_recentre_is_not_taken_for_the_physical_mouse():
+    # The read straight after the jump can still show the old place, far from the middle.
+    cfg = Config(aim=AimConfig(mode="prism"))
+    ad = _LateAdapter()
+    ad.pos = (3200, 400)
+    events: list[str] = []
+    c = Controller(cfg, make_aim(cfg.aim), ad, on_event=lambda kind, t, pos: events.append(kind))
+    t = activate(c)
+    c.request_recentre()
+    t = feed(c, t + 1 / FPS, 0.3)
+    assert c.state is State.ACTIVE
+    assert ad.pos == (960, 600)
+    assert any(e.startswith("recentre") for e in events)
+    feed(c, t + 1 / FPS, 0.5, yaw=lambda t: -10 * t)
+    assert c.state is State.ACTIVE and ad.pos[0] > 960
+
+
 def test_press_refused_while_not_active():
     c, ad, _ = make()
     assert not c.press(Button.LEFT)
