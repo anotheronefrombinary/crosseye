@@ -3,10 +3,24 @@ name = "eye-mouse"
 version = "0.0.0"
 description = "Control the mouse with a webcam: gaze picks the area, the head picks the pixel, a wink clicks."
 license = "MIT"
+license-files = ["LICENSE"]
+readme = "README.md"
+keywords = ["accessibility", "assistive-technology", "head-tracking", "eye-tracking", "webcam", "mouse", "mediapipe"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Adaptive Technologies",
+]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "mediapipe==0.10.21",
 ]
+
+[project.urls]
+Repository = "https://github.com/anotheronefrombinary/crosseye"
+Issues = "https://github.com/anotheronefrombinary/crosseye/issues"
 
 [dependency-groups]
 dev = ["psutil", "pytest", "ruff", "mypy", "pyinstaller"]

@@ -1,0 +1,22 @@
+name: Idea
+description: Suggest a change or an addition
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Out of scope for the first version: voice control, on-screen keyboard, cloud features, mobile,
+        custom model training, snapping to buttons.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What is hard or impossible today, and for whom?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+    validations:
+      required: true

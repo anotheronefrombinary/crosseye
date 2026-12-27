@@ -1,0 +1,44 @@
+name: Bug or test report
+description: Something does not work, or you tried it and want to say how it went
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please do not attach photos or video of your face. Numbers and words are enough.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      placeholder: uv run eyemouse run --landing distance
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: Machine and Windows version
+      placeholder: Laptop model, Windows 11 23H2
+    validations:
+      required: true
+  - type: input
+    id: camera
+    attributes:
+      label: Camera
+      placeholder: Built-in 720p webcam
+  - type: input
+    id: conditions
+    attributes:
+      label: Conditions
+      description: Lighting, glasses, one or several screens.
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The text the app printed. A session file from `--log` contains numbers only and can be pasted.
+      render: text
