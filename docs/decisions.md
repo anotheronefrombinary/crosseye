@@ -369,3 +369,32 @@ Replay on the same recorded head movement. It shows what each mapping does with 
 - Rejected without building a switch: wide (pays most on long movements for the same effect), sustained 0.2 and 0.3 s, distance 0.5 to 2 deg (little effect on the lurches).
 - To the user: sustained 0.5 s and distance 1 to 3 deg, each against "now" on the seed-7 benchmark. Nothing here is confirmed with a camera. No default changes before the user has tried them.
 - Not looked at yet: the 6 exits per run with the head nearly still; drift over time; the head tilted back.
+
+## 2026-12-27: landing candidates, user's benchmark; where head and cursor separate
+
+User ran seed 7, 40 targets, dwell selection, in this order: now, distance, sustained, now again; then 2.4 minutes of free use with `--landing distance` ("feels norm"). All four runs rebuilt from their frame logs (targets 40/40 each; entries 40, 39, 40, 40 of 40).
+
+| run | select median s | p90 s | entries per target | exits before the dwell ended | of those straight through | last 100 px to first entry, median s |
+|---|---|---|---|---|---|---|
+| now | 3.26 | 4.67 | 1.62 | 25 | 20 | 0.86 |
+| distance | 3.01 | 4.10 | 1.43 | 16 (39 trials) | 13 | 0.90 |
+| sustained | 3.15 | 4.45 | 1.77 | 31 | 28 | 0.79 |
+| now again | 3.41 | 5.79 | 1.90 | 36 | 28 | 0.85 |
+
+- Paired by target: distance minus now, median -0.21 s (faster on 22 of 38); sustained minus now -0.10 s (21 of 40); now again minus now +0.46 s (14 of 39 faster). The two `now` runs differ by more than distance differs from the first, so the time difference is not established. `distance` is the best of the four on every measure, once, in a fixed order.
+- "Falls short" does not show: the last 100 px took 0.90 s with distance against 0.86 and 0.85 s. The user reported no such feeling.
+- `sustained` sits inside the spread of the two `now` runs, with more straight-through exits than the first: loser. The switch stays for now; no default change yet (5 minutes of use asked, 2.4 given).
+- `now again` is not a clean repeat: an edge moved the relation by 21 deg at 27 s, and at 74 s the app paused by itself for 8 s. Both blink scores had stood at 0.51 to 0.58 for over 2 s with the head still (a closed eye in the same run reads about 0.76), which the eyes-closed pause (0.5) takes for closed eyes. Trials before the pause 3.04 s median (13), after 3.61 s (27). Known cause, not fixed, threshold not touched.
+- Against 2026-12-26 (prism, 4.05 s): all four are faster; practice and conditions are not separated from anything else.
+
+**User: "watching directly in camera and mouse is way off (after mouse lost track)". Checked on the free run (session 041657):**
+
+- The relation between head angle and cursor stood within 17.0 to 19.5 deg (x) for the first 60 s of use.
+- 85.9 s: yaw passed 40 deg (second screen), state "face lost" for 0.9 s. The head came back 10 deg before control resumed, and aiming restarted where the cursor stood: relation 17.5 to 27.5 deg. This is the "lost track" the user means (cause 4 of 2026-12-26).
+- 88.9 to 90.5 s: the user's own correction, looking down against the bottom edge (pitch to 32 deg): y relation moved by 17 deg. At 90.6 s the face was not found for two frames at that pitch and yaw came back 21 deg different, a restart: x relation 27 to 5 deg. More edge episodes followed (13% of active frames at an edge).
+- No restart inside normal tracking (0 steps over 20 deg or gaps over 0.25 s among face frames).
+- Without edges and gaps the relation holds: benchmark `now`, 21.4 to 27.6 deg x over 160 s (prism's lag is 4 deg each way).
+- The relation is whatever head pose and cursor position were at switch-on: facing the camera (yaw 0) meant x = 1590, 920, 1150, 1200 and 1100 px in the five runs.
+- Replay of the free run through the real Controller with `--keep-aligned` (open loop): relation spread 5.4 / 5.9 deg (x / y) against 20.2 / 16.4 recorded; the replayed cursor is at an edge in 26% of frames against 13%.
+- Limits: a fixed relation cannot reach all of the second screen (3840 px is 60 deg of yaw, tracking is trusted to 40). The app has no independent knowledge of where the user looks before the gaze stage; the user's idea of correcting at known positions is what a fixed relation does, and Ctrl+Alt+C sets it (cursor to the middle of the main screen, current pose becomes that point).
+- Next: the user tries `run --landing distance --keep-aligned`. If a fixed relation is right but too rigid (touchpad use and pause still start a new relation), the second candidate is a soft version: the difference is paid back during fast movement instead of being dropped or held. Not built.

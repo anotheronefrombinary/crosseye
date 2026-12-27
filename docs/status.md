@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-26.
+Updated 2026-12-27.
 
 ## Current milestone
 
@@ -18,13 +18,17 @@ Known, not fixed: a blink leaves the cursor a little off; with the head tilted b
 
 Verified by the agent, without camera or real mouse, on the last commit of 2026-12-26: `uv run pytest -q` 168 passed, 1 deselected; `uv run ruff check src tests` all checks passed; `uv run mypy` no issues in 21 source files; the 120 s no-network test passed. The packaged build has not been rebuilt since M1.
 
+Results 2026-12-27 (details in `docs/decisions.md`): select median now 3.26 s, distance 3.01 s, sustained 3.15 s, now again 3.41 s; exits before the dwell ended 25, 16, 31, 36. `distance` is best on every measure but the two `now` runs differ by more than its lead; `sustained` loses. Default not changed. Free use with `distance`: 2.4 minutes, "feels norm".
+
+Head and cursor separating (user's complaint, checked on session 041657): the relation holds until the head passes 40 deg of yaw (second screen) or the cursor is pushed against an edge; both drop movement. `--keep-aligned` exists for exactly this and was off.
+
+Found, not fixed: the app paused by itself in `now again` (both blink scores 0.51 to 0.58 for 2 s with open eyes).
+
+GitHub: private repository `anotheronefrombinary/crosseye` since 2026-12-26 (pushed up to b1cc3ea). Ask before every further push. Before public: LICENSE, README, user name in `docs/evidence/` paths.
+
 User's next script:
-1. `uv run eyemouse benchmark --seed 7 --targets 40 --log --left-click none --note "now"`
-2. `uv run eyemouse benchmark --seed 7 --targets 40 --log --left-click none --landing distance --note "distance"`
-3. `uv run eyemouse benchmark --seed 7 --targets 40 --log --left-click none --landing sustained --note "sustained"`
-4. `now` once more (same command as 1, note "now again"): the difference between the two `now` runs is the noise
-5. Five minutes of ordinary use with the one that felt best: `uv run eyemouse run --log --landing <name>`
-6. Still owed from the last round: `uv run eyemouse calibrate`, then clicking, a double click and a drag
+1. `uv run eyemouse run --log --landing distance --keep-aligned`, five minutes. Look at the middle of the main screen and press Ctrl+Alt+C once at the start, and again whenever cursor and head disagree. Pushing against an edge no longer re-aligns.
+2. Still owed: `uv run eyemouse calibrate`, then clicking, a double click and a drag
 
 Not started: the gaze pass/fail test (M3 gate). It needs one recording session with landmarks at several head poses, which the blink question needs as well.
 
