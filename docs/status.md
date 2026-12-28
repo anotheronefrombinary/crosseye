@@ -24,7 +24,7 @@ Head and cursor separating (user's complaint, checked on session 041657): the re
 
 Found, not fixed: the app paused by itself in `now again` (both blink scores 0.51 to 0.58 for 2 s with open eyes).
 
-GitHub: `anotheronefrombinary/crosseye`, public since 2026-12-28 by the user's request. Ask before every further push. Commits before 565de68 still contain the Windows user name in `docs/evidence/` paths.
+GitHub: `anotheronefrombinary/crosseye`, public since 2026-12-28 by the user's request. Ask before every further push. History was rewritten on 2026-12-28 by the user's request to remove the Windows user name from `docs/evidence/` paths (all commit hashes changed; file contents at the tip are identical). GitHub may still serve the old commits by their full hash until it clears them; only GitHub Support or deleting and recreating the repository removes them for certain. Source-only pre-release `v0.1.0a1` published the same day by the user's request; no installer, no package index.
 
 Keep-aligned trial (session 062118): failed, "cursor is not coming". Ctrl+Alt+C was taken for the physical mouse (13 times); fixed in code, not confirmed live. The frame log of that session is unreadable; the write is now atomic.
 

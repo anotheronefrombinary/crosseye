@@ -409,3 +409,9 @@ User, after `run --landing distance --keep-aligned` (session 062118, about 150 s
 - Fix: recentre keeps the place before the jump as a known position, as every ordinary move does, so both cases stay in control; it is now logged as an event with the position read back straight after the jump, which will show which case it is. Test with an adapter whose reads lag.
 - Frame log: now written to a second file and swapped in, under a lock. Cause of the broken file suspected (the write at shutdown meeting the periodic one, or the process ending mid-write), not proven.
 - The trial therefore says nothing yet about a fixed relation. Also possible in "cursor is not coming": with a fixed relation the cursor waits at an edge until the head comes back all the way (the known price), and the head passed 40 deg of yaw six times in 150 s.
+
+## 2026-12-28: README figure, history rewrite, first pre-release
+
+- README figure `docs/img/benchmark-path.png`: a chart drawn from numbers (benchmark-head-20261227-040914 and its session frame log: cursor positions and target positions only). It is not a camera image or a screenshot, so the rule against writing images does not apply; the caption says what it is. A screen recording is still missing and can only come from the user.
+- History rewritten with git-filter-repo: the prefix of the local project path removed from six evidence files in old commits. Checked: no match for the user name in any commit, tip tree hash unchanged (f2dd3db), 38 commits before and after, same author. Old hashes cited earlier in this file's git history no longer exist.
+- Version 0.1.0a1, tag `v0.1.0a1`, GitHub pre-release with source only. No packaged build attached: the last one was built at M1 and has not been rebuilt or checked since.

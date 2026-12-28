@@ -1,8 +1,14 @@
 # Changelog
 
-Notable changes. There is no release yet; everything below is on `main`.
+Notable changes.
 
 ## Unreleased
+
+Nothing yet.
+
+## 0.1.0a1 (2026-12-28)
+
+First pre-release, source only. Experimental: head aiming has been used live; the held-wink click and the recentre fix are not confirmed live; gaze is not built. No installer.
 
 ### Added
 - Head aiming with four modes (`prism` default, `relative`, `joystick`, `absolute`), One Euro filtering and an eyebrow correction.

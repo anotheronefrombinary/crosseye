@@ -1,6 +1,6 @@
 [project]
 name = "eye-mouse"
-version = "0.0.0"
+version = "0.1.0a1"
 description = "Control the mouse with a webcam: gaze picks the area, the head picks the pixel, a wink clicks."
 license = "MIT"
 license-files = ["LICENSE"]

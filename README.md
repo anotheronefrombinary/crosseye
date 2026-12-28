@@ -9,6 +9,10 @@ Hands-free mouse control with an ordinary laptop webcam. The design: **gaze pick
 
 "Eye Mouse" is a working name; the repository is called `crosseye`.
 
+![Cursor path of a recorded head-only run: 40 targets on a 1920x1200 screen](docs/img/benchmark-path.png)
+
+*A plot, not a screenshot: the cursor path of one recorded head-only benchmark run (2026-12-27, 40 of 40 targets of 20 px radius, each selected by resting on it for 0.6 s, median 3.01 s per target, `--landing distance`). Drawn from the numeric session log by [`docs/img/benchmark_path.py`](docs/img/benchmark_path.py). One person, one laptop, one run. There is no screen recording yet.*
+
 > **Experimental.** This is a work in progress, developed and tested by one person on one laptop. It is not a medical device and not yet a finished product.
 
 ## Where it stands
@@ -20,7 +24,7 @@ Hands-free mouse control with an ordinary laptop webcam. The design: **gaze pick
 | Click by held wink | Built; not yet confirmed live. |
 | Gaze (picking the area with the eyes) | Not built. Feasibility with a plain webcam is still an open test. |
 | macOS, Linux | Not started. The OS layer is one small adapter, see [`docs/adding-an-os-adapter.md`](docs/adding-an-os-adapter.md). |
-| Installer, releases | None yet. |
+| Releases | One source-only pre-release, [`v0.1.0a1`](https://github.com/anotheronefrombinary/crosseye/releases). No installer. |
 
 Every number this project claims was measured and is written down, failures included, in [`docs/decisions.md`](docs/decisions.md). What is unmeasured is called "not measured". The current state is in [`docs/status.md`](docs/status.md).
 
